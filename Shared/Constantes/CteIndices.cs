@@ -25,4 +25,7 @@ public static class CteIndices
 
     /// <summary>Único (TenantId, Clave): una sola versión propia de cada mensaje por cuenta.</summary>
     public const string PlantillaMensajeClave = "UX_PlantillasMensaje_TenantId_Clave";
+
+    /// <summary>Único (TenantId, Fecha): un día propio sin atención se marca una sola vez.</summary>
+    public const string DiaNoLaborableFecha = "UX_DiasNoLaborables_TenantId_Fecha";
 }

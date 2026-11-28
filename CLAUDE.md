@@ -95,6 +95,12 @@ Backend del SaaS multi-tenant de turnos para profesionales de la salud independi
   chocan) y `POST /api/turnos/{id}/serie/terminar`. "Solo este" es el `PUT /api/turnos/{id}` de siempre: si cambia
   el horario o el paciente, el turno sale de la serie. Al paciente le llega un solo WhatsApp por serie
   (`aviso_serie`, `serie_reprogramada`, `serie_terminada`), no uno por fecha.
+- **Feriados**: `Feriado` (plataforma, sin tenant) se baja de ArgentinaDatos (`api.argentinadatos.com/v1/feriados/{año}`,
+  Nager.Date de respaldo) con `FeriadosWorker` al arrancar y cada 24 h, para el año actual y el siguiente
+  (`SincronizadorFeriados`: agrega, corrige el tipo y quita los que ya no están; si la API no responde no toca nada).
+  `DiaNoLaborable` (con tenant): días propios sin atención, únicos por fecha. `GET /api/feriados?desde&hasta` junta los
+  dos; `POST|DELETE /api/feriados/propios` (solo `admin`). Un turno fijo con `SaltearFeriados` no agenda esas fechas
+  (tampoco el worker); sin eso las agenda igual. Las dos formas las devuelven en `FechasEnFeriado`.
 - `Configuracion.ColorPrincipal`: paleta del color de la app (`CteColores`: rosa, lavanda, coral, salvia,
   celeste). Se cambia con `PUT /api/configuracion/color` y viaja en el login para pintar desde el arranque.
 

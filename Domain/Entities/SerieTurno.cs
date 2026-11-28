@@ -43,6 +43,9 @@ public class SerieTurno : ITenantEntity
     /// <summary>False cuando se generaron todas las repeticiones o la profesional la terminó.</summary>
     public bool Activa { get; set; } = true;
 
+    /// <summary>Si es true, las fechas que caen en feriado o en un día propio sin atención no se agendan.</summary>
+    public bool SaltearFeriados { get; set; }
+
     public string? Notas { get; set; }
 
     public DateTime FechaAlta { get; set; }
