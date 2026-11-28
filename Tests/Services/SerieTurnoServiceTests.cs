@@ -20,6 +20,7 @@ public class SerieTurnoServiceTests
     private const int Cuenta = 1;
 
     private readonly SerieTurnoRepositoryFake _series = new();
+    private readonly FeriadoRepositoryFake _feriados = new();
     private readonly TurnoRepositoryFake _turnos = new();
     private readonly PacienteRepositoryFake _pacientes = new();
     private readonly SucursalRepositoryFake _sucursales = new();
@@ -37,11 +38,13 @@ public class SerieTurnoServiceTests
     }
 
     private SerieTurnoService Servicio() => new(_series, _turnos, _pacientes, _sucursales, _config, _avisos, _mensajes,
-        new GeneradorSerieTurno(_turnos), new TenantContextFake(Cuenta), _uow, _reloj);
+        new GeneradorSerieTurno(_turnos, _feriados), new TenantContextFake(Cuenta), _uow, _reloj);
 
     // Miércoles 2/12/2026 a las 17:00 de Argentina.
-    private SerieTurnoCrearDto Dto(int intervalo = 1, DateOnly? hasta = null, int? cantidad = null, int hora = 17) => new()
+    private SerieTurnoCrearDto Dto(int intervalo = 1, DateOnly? hasta = null, int? cantidad = null, int hora = 17,
+        bool saltearFeriados = false) => new()
     {
+        SaltearFeriados = saltearFeriados,
         PacienteId = _ana.Id,
         Inicio = new DateTimeOffset(2026, 12, 2, hora, 0, 0, Ar),
         IntervaloSemanas = intervalo,
@@ -253,7 +256,7 @@ public class SerieTurnoServiceTests
         _series.Series[0].TenantId = Cuenta;
 
         // Una semana después entra una repetición más (la 9na, 27/1).
-        var procesador = new ProcesadorSeriesTurno(_series, new GeneradorSerieTurno(_turnos), _uow,
+        var procesador = new ProcesadorSeriesTurno(_series, new GeneradorSerieTurno(_turnos, _feriados), _uow,
             NullLogger<ProcesadorSeriesTurno>.Instance);
         var generados = await procesador.ProcesarAsync(Ahora.UtcDateTime.AddDays(7), CancellationToken.None);
 
@@ -272,11 +275,49 @@ public class SerieTurnoServiceTests
         await Servicio().CrearAsync(Dto());
         _ana.Activo = false;
 
-        var procesador = new ProcesadorSeriesTurno(_series, new GeneradorSerieTurno(_turnos), _uow,
+        var procesador = new ProcesadorSeriesTurno(_series, new GeneradorSerieTurno(_turnos, _feriados), _uow,
             NullLogger<ProcesadorSeriesTurno>.Instance);
         await procesador.ProcesarAsync(Ahora.UtcDateTime.AddDays(7), CancellationToken.None);
 
         Assert.False(_series.Series[0].Activa);
         Assert.Equal(8, _turnos.Turnos.Count);
+    }
+
+    [Fact]
+    public async Task Las_fechas_en_feriado_se_agendan_igual_y_se_avisan()
+    {
+        _feriados.Feriados.Add(new Feriado { Fecha = new DateOnly(2026, 12, 9), Nombre = "Feriado de prueba", Tipo = "inamovible" });
+
+        var r = await Servicio().CrearAsync(Dto(cantidad: 3));
+
+        Assert.Equal(3, r.Turnos.Count);
+        Assert.Equal(new DateTimeOffset(2026, 12, 9, 17, 0, 0, Ar), Assert.Single(r.FechasEnFeriado));
+    }
+
+    [Fact]
+    public async Task Con_saltear_feriados_no_se_agendan_los_feriados_ni_los_dias_propios()
+    {
+        _feriados.Feriados.Add(new Feriado { Fecha = new DateOnly(2026, 12, 9), Nombre = "Feriado de prueba", Tipo = "inamovible" });
+        _feriados.Propios.Add(new DiaNoLaborable { Id = 1, Fecha = new DateOnly(2026, 12, 23), Motivo = "Vacaciones" });
+
+        var r = await Servicio().CrearAsync(Dto(cantidad: 4, saltearFeriados: true));
+
+        Assert.Equal(2, r.Turnos.Count); // 2/12 y 16/12
+        Assert.Equal(2, r.FechasEnFeriado.Count);
+        Assert.True(_series.Series[0].SaltearFeriados);
+    }
+
+    [Fact]
+    public async Task El_worker_respeta_saltear_feriados()
+    {
+        await Servicio().CrearAsync(Dto(saltearFeriados: true));
+        _feriados.Feriados.Add(new Feriado { Fecha = new DateOnly(2027, 1, 27), Nombre = "Feriado de prueba", Tipo = "puente" });
+
+        var procesador = new ProcesadorSeriesTurno(_series, new GeneradorSerieTurno(_turnos, _feriados), _uow,
+            NullLogger<ProcesadorSeriesTurno>.Instance);
+        await procesador.ProcesarAsync(Ahora.UtcDateTime.AddDays(7), CancellationToken.None);
+
+        Assert.Equal(8, _turnos.Turnos.Count); // la del 27/1 se salteó
+        Assert.Equal(9, _series.Series[0].ProximoIndice);
     }
 }

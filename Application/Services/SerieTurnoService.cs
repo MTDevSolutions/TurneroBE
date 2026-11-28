@@ -81,6 +81,7 @@ public class SerieTurnoService(
             HastaFecha = dto.HastaFecha,
             CantidadSesiones = dto.CantidadSesiones,
             Activa = true,
+            SaltearFeriados = dto.SaltearFeriados,
             Notas = Limpiar(dto.Notas),
             FechaAlta = ahora,
         };
@@ -89,12 +90,17 @@ public class SerieTurnoService(
         // Con fin: todas las fechas ya (así se informan todas las superposiciones). Sin fin: una ventana.
         DateTime? limite = CalendarioSerie.TieneFin(serie) ? null : ahora.AddDays(7 * CteSeriesTurno.SemanasAnticipacion);
         var superpuestas = new List<DateTime>();
-        var creados = await generador.GenerarAsync(serie, tenantId, ahora, noAntesDe, limite, superpuestas, cancellationToken);
+        var enFeriado = new List<DateTime>();
+        var creados = await generador.GenerarAsync(serie, tenantId, ahora, noAntesDe, limite, superpuestas, cancellationToken, enFeriado);
+        if (creados.Count == 0)
+            throw AppException.Validacion("Todas las fechas caen en días sin atención: no quedó ningún turno para agendar.");
 
         await avisos.EncolarAsync(creados[0], CteMensajesWhatsapp.TipoAvisoSerie, cancellationToken);
 
         await uow.GuardarTraduciendoDuplicadoAsync(CteIndices.TurnoSinSolapamiento, TurnoService.MensajeSolapamiento, cancellationToken);
-        return Resultado(serie, creados, superpuestas);
+        var resultado = Resultado(serie, creados, superpuestas);
+        resultado.FechasEnFeriado = enFeriado.Select(AOffset).ToList();
+        return resultado;
     }
 
     public async Task<SerieTurnoResultadoDto> EditarDesdeAsync(int turnoId, SerieTurnoEditarDto dto, CancellationToken cancellationToken = default)
@@ -223,8 +229,8 @@ public class SerieTurnoService(
     {
         SerieTurnoId = serie.Id,
         Turnos = lista.Select(t => TurnoService.Mapear(t)).ToList(),
-        FechasSuperpuestas = superpuestas
-            .Select(d => new DateTimeOffset(DateTime.SpecifyKind(d, DateTimeKind.Utc)))
-            .ToList(),
+        FechasSuperpuestas = superpuestas.Select(AOffset).ToList(),
     };
+
+    private static DateTimeOffset AOffset(DateTime utc) => new(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
 }

@@ -59,5 +59,6 @@ public partial class TurneroContext
         ConfigurarWhatsapp(modelBuilder);
         ConfigurarNotas(modelBuilder);
         ConfigurarSeriesTurno(modelBuilder);
+        ConfigurarFeriados(modelBuilder);
     }
 }

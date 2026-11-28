@@ -18,4 +18,7 @@ public class SerieTurnoCrearDto : TurnoGuardarDto
     /// <summary>Cantidad total de turnos, contando el primero. Null = sin fin.</summary>
     [Range(2, 52)]
     public int? CantidadSesiones { get; set; }
+
+    /// <summary>True = las fechas que caen en feriado (o en un día propio sin atención) no se agendan.</summary>
+    public bool SaltearFeriados { get; set; }
 }

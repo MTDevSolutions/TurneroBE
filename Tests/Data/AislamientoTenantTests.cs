@@ -26,6 +26,7 @@ public class AislamientoTenantTests
     [InlineData(typeof(Paciente))]
     [InlineData(typeof(Turno))]
     [InlineData(typeof(SerieTurno))]
+    [InlineData(typeof(DiaNoLaborable))]
     [InlineData(typeof(NotaConsulta))]
     [InlineData(typeof(NotaConsultaVersion))]
     public void Las_entidades_de_dominio_tienen_query_filter_de_tenant(Type tipo)
@@ -38,6 +39,7 @@ public class AislamientoTenantTests
     [InlineData(typeof(Tenant))]
     [InlineData(typeof(PagoSuscripcion))]
     [InlineData(typeof(Superadmin))]
+    [InlineData(typeof(Feriado))]
     public void Las_entidades_de_plataforma_no_se_filtran(Type tipo)
     {
         using var context = NuevoContexto();

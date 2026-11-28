@@ -60,6 +60,64 @@ namespace Infrastructure.Migrations
                     b.ToTable("Configuraciones");
                 });
 
+            modelBuilder.Entity("Domain.Entities.DiaNoLaborable", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Motivo")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "Fecha")
+                        .IsUnique()
+                        .HasDatabaseName("UX_DiasNoLaborables_TenantId_Fecha");
+
+                    b.ToTable("DiasNoLaborables", (string)null);
+                });
+
+            modelBuilder.Entity("Domain.Entities.Feriado", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateOnly>("Fecha")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("Tipo")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Fecha", "Nombre")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Feriados_Fecha_Nombre");
+
+                    b.ToTable("Feriados");
+                });
+
             modelBuilder.Entity("Domain.Entities.MensajeEntrante", b =>
                 {
                     b.Property<long>("Id")
@@ -471,6 +529,9 @@ namespace Infrastructure.Migrations
                     b.Property<DateTime?>("ProximoInicio")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("SaltearFeriados")
+                        .HasColumnType("boolean");
+
                     b.Property<int>("SucursalId")
                         .HasColumnType("integer");
 
@@ -788,6 +849,16 @@ namespace Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("FK_Configuraciones_Tenants");
+                });
+
+            modelBuilder.Entity("Domain.Entities.DiaNoLaborable", b =>
+                {
+                    b.HasOne("Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("FK_DiasNoLaborables_Tenants");
                 });
 
             modelBuilder.Entity("Domain.Entities.MensajeEntrante", b =>
