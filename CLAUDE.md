@@ -85,6 +85,16 @@ Backend del SaaS multi-tenant de turnos para profesionales de la salud independi
   constraint `EX_Turnos_SinSolapamiento` (btree_gist, rango `[Inicio, Fin)`), que el UnitOfWork
   traduce a 409. Mover un turno de horario (cambiar el inicio) lo vuelve a `pendiente`; estirarlo no.
 
+- **Turnos fijos** (`SerieTurno`, `SerieTurnoService`): mismo paciente, día y hora cada 1 o 2 semanas, sin fin,
+  hasta una fecha o N sesiones (tope un año). Cada repetición es un `Turno` común con `SerieTurnoId` + `SerieIndice`
+  (su recordatorio y su Sí/No; un No cancela solo esa fecha). Con fin se generan todas al crear; sin fin, 8 semanas
+  (`CteSeriesTurno.SemanasAnticipacion`) y `SeriesTurnoWorker` (cada hora) suma las que entran en la ventana. Las
+  fechas que chocan con otro turno se saltean y se informan (`FechasSuperpuestas`); el primer turno sí da 409.
+  Las repeticiones se cuentan en hora de Argentina (`CalendarioSerie`). Endpoints: `POST /api/turnos/serie`,
+  `PUT /api/turnos/{id}/serie` (este y los siguientes: recalcula `InicioBase`, vuelve a pendiente, cancela los que
+  chocan) y `POST /api/turnos/{id}/serie/terminar`. "Solo este" es el `PUT /api/turnos/{id}` de siempre: si cambia
+  el horario o el paciente, el turno sale de la serie. Al paciente le llega un solo WhatsApp por serie
+  (`aviso_serie`, `serie_reprogramada`, `serie_terminada`), no uno por fecha.
 - `Configuracion.ColorPrincipal`: paleta del color de la app (`CteColores`: rosa, lavanda, coral, salvia,
   celeste). Se cambia con `PUT /api/configuracion/color` y viaja en el login para pintar desde el arranque.
 

@@ -20,7 +20,10 @@ public class AvisoTurnoService(
     TimeProvider reloj) : IAvisoTurnoService
 {
     private static readonly HashSet<string> TiposValidos =
-        [CteMensajesWhatsapp.TipoAviso, CteMensajesWhatsapp.TipoReprogramado, CteMensajesWhatsapp.TipoCancelado];
+        [
+            CteMensajesWhatsapp.TipoAviso, CteMensajesWhatsapp.TipoReprogramado, CteMensajesWhatsapp.TipoCancelado,
+            CteMensajesWhatsapp.TipoAvisoSerie, CteMensajesWhatsapp.TipoSerieReprogramada, CteMensajesWhatsapp.TipoSerieTerminada,
+        ];
 
     public async Task EncolarAsync(Turno turno, string tipo, CancellationToken cancellationToken = default)
     {
@@ -59,7 +62,7 @@ public class AvisoTurnoService(
 
         // El aviso ya pide confirmar: si el turno cae dentro de la ventana del recordatorio, mandar
         // además el recordatorio sería repetir el mismo mensaje minutos después.
-        if (tipo != CteMensajesWhatsapp.TipoCancelado
+        if (tipo is not (CteMensajesWhatsapp.TipoCancelado or CteMensajesWhatsapp.TipoSerieTerminada)
             && config.HorasRecordatorio > 0
             && turno.Inicio.AddHours(-config.HorasRecordatorio) <= ahora)
         {
