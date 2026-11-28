@@ -58,5 +58,6 @@ public partial class TurneroContext
         ConfigurarDominio(modelBuilder);
         ConfigurarWhatsapp(modelBuilder);
         ConfigurarNotas(modelBuilder);
+        ConfigurarSeriesTurno(modelBuilder);
     }
 }

@@ -18,6 +18,17 @@ public interface ITurnoRepository
     /// <summary>True si algún turno vivo de la cuenta se superpone con [inicio, fin).</summary>
     Task<bool> HaySolapamientoAsync(DateTime inicioUtc, DateTime finUtc, int? excluirId, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Igual que HaySolapamientoAsync pero con la cuenta explícita (sirve sin cuenta en contexto, como en
+    /// el worker de turnos fijos) y excluyendo varios turnos (los de una serie que se mueven juntos).
+    /// </summary>
+    Task<bool> HaySolapamientoEnCuentaAsync(int tenantId, DateTime inicioUtc, DateTime finUtc,
+        IReadOnlyCollection<int> excluirIds, CancellationToken cancellationToken = default);
+
+    /// <summary>Turnos de la serie (de la cuenta) desde la repetición indicada, inclusive, en orden.
+    /// Trackeados, con paciente y consultorio.</summary>
+    Task<List<Turno>> ListarDeSerieDesdeAsync(int serieTurnoId, int indiceDesde, CancellationToken cancellationToken = default);
+
     void Agregar(Turno turno);
 
     /// <summary>

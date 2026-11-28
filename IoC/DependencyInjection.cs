@@ -58,6 +58,9 @@ public static class DependencyInjection
         services.AddScoped<IPacienteService, PacienteService>();
         services.AddScoped<ITurnoRepository, TurnoRepository>();
         services.AddScoped<ITurnoService, TurnoService>();
+        services.AddScoped<ISerieTurnoRepository, SerieTurnoRepository>();
+        services.AddScoped<ISerieTurnoService, SerieTurnoService>();
+        services.AddScoped<GeneradorSerieTurno>();
 
         // Dominio: notas de consulta y ficha del paciente
         services.AddScoped<INotaConsultaRepository, NotaConsultaRepository>();
@@ -89,8 +92,10 @@ public static class DependencyInjection
         services.AddScoped<IHistorialWhatsappService, HistorialWhatsappService>();
         services.AddScoped<ProcesadorEnvioWhatsapp>();
         services.AddScoped<ProcesadorRecordatorios>();
+        services.AddScoped<ProcesadorSeriesTurno>();
         services.AddHostedService<EnvioWhatsappWorker>();   // outbox: manda los pendientes al gateway
         services.AddHostedService<RecordatoriosWorker>();   // encola los recordatorios que tocan
+        services.AddHostedService<SeriesTurnoWorker>();     // corre la ventana de los turnos fijos sin fin
 
         return services;
     }

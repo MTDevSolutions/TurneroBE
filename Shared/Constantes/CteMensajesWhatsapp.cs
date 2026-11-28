@@ -15,6 +15,12 @@ public static class CteMensajesWhatsapp
     public const string TipoReprogramado = "reprogramado";
     /// <summary>Al paciente, cuando el profesional cancela.</summary>
     public const string TipoCancelado = "cancelado";
+    /// <summary>Al paciente, al agendar un turno fijo: avisa la serie y pide confirmar el primero.</summary>
+    public const string TipoAvisoSerie = "aviso_serie";
+    /// <summary>Al paciente, al cambiar el horario de un turno fijo desde una fecha: pide confirmar el primero.</summary>
+    public const string TipoSerieReprogramada = "serie_reprogramada";
+    /// <summary>Al paciente, cuando el profesional da de baja sus turnos fijos (un solo aviso por todos).</summary>
+    public const string TipoSerieTerminada = "serie_terminada";
     /// <summary>Al paciente, X horas antes del turno.</summary>
     public const string TipoRecordatorio = "recordatorio";
     /// <summary>Al paciente, respuesta a su "Sí".</summary>
@@ -27,7 +33,7 @@ public static class CteMensajesWhatsapp
     /// <summary>Mensajes que hablan del horario vigente y piden confirmarlo: si el turno cambia,
     /// se cancela o ya empezó, los que no salieron todavía no se mandan.</summary>
     public static readonly IReadOnlySet<string> TiposSobreHorario =
-        new HashSet<string> { TipoAviso, TipoReprogramado, TipoRecordatorio, TipoConfirmacionRecibida };
+        new HashSet<string> { TipoAviso, TipoReprogramado, TipoAvisoSerie, TipoSerieReprogramada, TipoRecordatorio, TipoConfirmacionRecibida };
 
     public const int MaxLargoTexto = 1000;
 

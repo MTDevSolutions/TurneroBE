@@ -27,9 +27,9 @@ public class TurnoService(
     public const int MaxDiasRango = 62;
 
     /// <summary>Margen para cargar un turno que "acaba de empezar" sin que lo rechace por pasado.</summary>
-    private static readonly TimeSpan ToleranciaPasado = TimeSpan.FromMinutes(5);
+    internal static readonly TimeSpan ToleranciaPasado = TimeSpan.FromMinutes(5);
 
-    private const string MensajeSolapamiento = "Ese horario se superpone con otro turno.";
+    internal const string MensajeSolapamiento = "Ese horario se superpone con otro turno.";
 
     public async Task<List<TurnoDto>> ListarAsync(DateTimeOffset desde, DateTimeOffset hasta, CancellationToken cancellationToken = default)
     {
@@ -71,6 +71,15 @@ public class TurnoService(
         var inicioAnterior = turno.Inicio;
         var pacienteAnterior = turno.PacienteId;
         await AplicarAsync(turno, dto, cancellationToken);
+
+        // "Solo este": un turno fijo que se mueve de horario (o pasa a otro paciente) sale de la serie,
+        // así cambiar después el horario de la serie no lo vuelve a mover.
+        if (turno.SerieTurnoId is not null && (turno.Inicio != inicioAnterior || turno.PacienteId != pacienteAnterior))
+        {
+            turno.SerieTurnoId = null;
+            turno.SerieTurno = null;
+            turno.SerieIndice = null;
+        }
 
         // Otro paciente: para él es un turno nuevo. Se pide confirmar de cero con el aviso de alta.
         if (turno.PacienteId != pacienteAnterior)
@@ -140,7 +149,7 @@ public class TurnoService(
         if (!paciente.Activo && paciente.Id != turno.PacienteId)
             throw AppException.Validacion("El paciente está desactivado.");
 
-        var sucursal = await ResolverConsultorioAsync(dto.SucursalId, cancellationToken);
+        var sucursal = await ResolverConsultorioAsync(sucursales, dto.SucursalId, cancellationToken);
 
         var duracion = dto.DuracionMinutos
             ?? (await configuracion.ObtenerAsync(cancellationToken))?.DuracionTurnoMinutos
@@ -166,7 +175,7 @@ public class TurnoService(
     }
 
     // Sin consultorio explícito se usa el único activo; con varios, hay que elegir.
-    private async Task<Sucursal> ResolverConsultorioAsync(int? sucursalId, CancellationToken cancellationToken)
+    internal static async Task<Sucursal> ResolverConsultorioAsync(ISucursalRepository sucursales, int? sucursalId, CancellationToken cancellationToken)
     {
         if (sucursalId is int id)
             return await sucursales.GetActivaAsync(id, cancellationToken)
@@ -195,6 +204,8 @@ public class TurnoService(
         CanceladoPor = t.CanceladoPor,
         MotivoCancelacion = t.MotivoCancelacion,
         Notas = t.Notas,
-        CantidadNotas = cantidadNotas
+        CantidadNotas = cantidadNotas,
+        SerieTurnoId = t.SerieTurnoId ?? t.SerieTurno?.Id,
+        SerieIntervaloSemanas = t.SerieTurno?.IntervaloSemanas
     };
 }

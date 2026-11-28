@@ -11,6 +11,7 @@ public class TurnoRepository(TurneroContext context) : ITurnoRepository
         => await context.Turnos.AsNoTracking()
             .Include(t => t.Paciente)
             .Include(t => t.Sucursal)
+            .Include(t => t.SerieTurno)
             .Where(t => t.Inicio < hastaUtc && t.Fin > desdeUtc)
             .OrderBy(t => t.Inicio)
             .ToListAsync(cancellationToken);
@@ -19,12 +20,14 @@ public class TurnoRepository(TurneroContext context) : ITurnoRepository
         => await context.Turnos
             .Include(t => t.Paciente)
             .Include(t => t.Sucursal)
+            .Include(t => t.SerieTurno)
             .FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
 
     public async Task<List<Turno>> ListarPorPacienteAsync(int pacienteId, CancellationToken cancellationToken = default)
         => await context.Turnos.AsNoTracking()
             .Include(t => t.Paciente)
             .Include(t => t.Sucursal)
+            .Include(t => t.SerieTurno)
             .Where(t => t.PacienteId == pacienteId)
             .OrderByDescending(t => t.Inicio)
             .ToListAsync(cancellationToken);
@@ -36,6 +39,27 @@ public class TurnoRepository(TurneroContext context) : ITurnoRepository
             && t.Id != excluirId
             && t.Inicio < finUtc
             && t.Fin > inicioUtc, cancellationToken);
+
+    public async Task<bool> HaySolapamientoEnCuentaAsync(int tenantId, DateTime inicioUtc, DateTime finUtc,
+        IReadOnlyCollection<int> excluirIds, CancellationToken cancellationToken = default)
+    {
+        var excluir = excluirIds.ToList();
+        return await context.Turnos.IgnoreQueryFilters().AnyAsync(t =>
+            t.TenantId == tenantId
+            && t.Estado != CteEstadosTurno.Cancelado
+            && !excluir.Contains(t.Id)
+            && t.Inicio < finUtc
+            && t.Fin > inicioUtc, cancellationToken);
+    }
+
+    public async Task<List<Turno>> ListarDeSerieDesdeAsync(int serieTurnoId, int indiceDesde, CancellationToken cancellationToken = default)
+        => await context.Turnos
+            .Include(t => t.Paciente)
+            .Include(t => t.Sucursal)
+            .Include(t => t.SerieTurno)
+            .Where(t => t.SerieTurnoId == serieTurnoId && t.SerieIndice >= indiceDesde)
+            .OrderBy(t => t.SerieIndice)
+            .ToListAsync(cancellationToken);
 
     public void Agregar(Turno turno)
         => context.Turnos.Add(turno); // TenantId lo completa SaveChanges

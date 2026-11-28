@@ -422,6 +422,88 @@ namespace Infrastructure.Migrations
                     b.ToTable("PlantillasMensaje");
                 });
 
+            modelBuilder.Entity("Domain.Entities.SerieTurno", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Activa")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<int?>("CantidadSesiones")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DuracionMinutos")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("FechaAlta")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<DateTime?>("FechaBaja")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly?>("HastaFecha")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime>("InicioBase")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("IntervaloSemanas")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Notas")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("PacienteId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("ProximoIndice")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("ProximoInicio")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("SucursalId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("integer");
+
+                    b.Property<uint>("xmin")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PacienteId");
+
+                    b.HasIndex("ProximoInicio")
+                        .HasDatabaseName("IX_SeriesTurno_ProximoInicio_Activas")
+                        .HasFilter("\"Activa\"");
+
+                    b.HasIndex("SucursalId");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("IX_SeriesTurno_TenantId");
+
+                    b.ToTable("SeriesTurno", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_SeriesTurno_DuracionMinutos", "\"DuracionMinutos\" > 0");
+
+                            t.HasCheckConstraint("CK_SeriesTurno_IntervaloSemanas", "\"IntervaloSemanas\" IN (1, 2)");
+                        });
+                });
+
             modelBuilder.Entity("Domain.Entities.Sucursal", b =>
                 {
                     b.Property<int>("Id")
@@ -604,6 +686,12 @@ namespace Infrastructure.Migrations
                     b.Property<DateTime?>("RecordatorioEncoladoEn")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("SerieIndice")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("SerieTurnoId")
+                        .HasColumnType("integer");
+
                     b.Property<int>("SucursalId")
                         .HasColumnType("integer");
 
@@ -621,6 +709,11 @@ namespace Infrastructure.Migrations
                     b.HasIndex("PacienteId");
 
                     b.HasIndex("SucursalId");
+
+                    b.HasIndex("SerieTurnoId", "SerieIndice")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Turnos_SerieTurnoId_SerieIndice")
+                        .HasFilter("\"SerieTurnoId\" IS NOT NULL");
 
                     b.HasIndex("TenantId", "Inicio")
                         .HasDatabaseName("IX_Turnos_TenantId_Inicio");
@@ -811,6 +904,34 @@ namespace Infrastructure.Migrations
                         .HasConstraintName("FK_PlantillasMensaje_Tenants");
                 });
 
+            modelBuilder.Entity("Domain.Entities.SerieTurno", b =>
+                {
+                    b.HasOne("Domain.Entities.Paciente", "Paciente")
+                        .WithMany()
+                        .HasForeignKey("PacienteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SeriesTurno_Pacientes");
+
+                    b.HasOne("Domain.Entities.Sucursal", "Sucursal")
+                        .WithMany()
+                        .HasForeignKey("SucursalId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SeriesTurno_Sucursales");
+
+                    b.HasOne("Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_SeriesTurno_Tenants");
+
+                    b.Navigation("Paciente");
+
+                    b.Navigation("Sucursal");
+                });
+
             modelBuilder.Entity("Domain.Entities.Sucursal", b =>
                 {
                     b.HasOne("Domain.Entities.Tenant", null)
@@ -830,6 +951,12 @@ namespace Infrastructure.Migrations
                         .IsRequired()
                         .HasConstraintName("FK_Turnos_Pacientes");
 
+                    b.HasOne("Domain.Entities.SerieTurno", "SerieTurno")
+                        .WithMany()
+                        .HasForeignKey("SerieTurnoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Turnos_SeriesTurno");
+
                     b.HasOne("Domain.Entities.Sucursal", "Sucursal")
                         .WithMany()
                         .HasForeignKey("SucursalId")
@@ -845,6 +972,8 @@ namespace Infrastructure.Migrations
                         .HasConstraintName("FK_Turnos_Tenants");
 
                     b.Navigation("Paciente");
+
+                    b.Navigation("SerieTurno");
 
                     b.Navigation("Sucursal");
                 });

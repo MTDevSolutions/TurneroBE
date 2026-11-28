@@ -21,4 +21,10 @@ public class TurnoDto
     /// <summary>Notas de consulta vigentes (no anuladas) del turno. Solo el número: el texto
     /// se pide aparte y lo ve solo el profesional.</summary>
     public int CantidadNotas { get; set; }
+
+    /// <summary>Turno fijo al que pertenece; null si es suelto.</summary>
+    public int? SerieTurnoId { get; set; }
+
+    /// <summary>Frecuencia del turno fijo (1 = semanal, 2 = cada 2 semanas); null si es suelto.</summary>
+    public int? SerieIntervaloSemanas { get; set; }
 }
