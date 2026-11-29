@@ -58,6 +58,9 @@ public static class DependencyInjection
         services.AddScoped<IPacienteService, PacienteService>();
         services.AddScoped<ITurnoRepository, TurnoRepository>();
         services.AddScoped<ITurnoService, TurnoService>();
+        services.AddScoped<ISerieTurnoRepository, SerieTurnoRepository>();
+        services.AddScoped<ISerieTurnoService, SerieTurnoService>();
+        services.AddScoped<GeneradorSerieTurno>();
 
         // Dominio: notas de consulta y ficha del paciente
         services.AddScoped<INotaConsultaRepository, NotaConsultaRepository>();
@@ -89,8 +92,18 @@ public static class DependencyInjection
         services.AddScoped<IHistorialWhatsappService, HistorialWhatsappService>();
         services.AddScoped<ProcesadorEnvioWhatsapp>();
         services.AddScoped<ProcesadorRecordatorios>();
+        services.AddScoped<ProcesadorSeriesTurno>();
+
+        // Feriados: los nacionales se bajan una vez por día (ArgentinaDatos, Nager.Date de respaldo).
+        services.AddScoped<IFeriadoRepository, FeriadoRepository>();
+        services.AddScoped<IFeriadoService, FeriadoService>();
+        services.AddScoped<SincronizadorFeriados>();
+        services.AddHttpClient<IProveedorFeriados, ProveedorFeriados>()
+            .ConfigureHttpClient(client => client.Timeout = TimeSpan.FromSeconds(15));
         services.AddHostedService<EnvioWhatsappWorker>();   // outbox: manda los pendientes al gateway
         services.AddHostedService<RecordatoriosWorker>();   // encola los recordatorios que tocan
+        services.AddHostedService<SeriesTurnoWorker>();
+        services.AddHostedService<FeriadosWorker>();        // baja los feriados nacionales del año y el siguiente     // corre la ventana de los turnos fijos sin fin
 
         return services;
     }

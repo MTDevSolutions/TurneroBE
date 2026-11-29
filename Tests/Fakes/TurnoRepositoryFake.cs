@@ -25,6 +25,18 @@ public class TurnoRepositoryFake : ITurnoRepository
         => Task.FromResult(Turnos.Any(t =>
             t.Estado != CteEstadosTurno.Cancelado && t.Id != excluirId && t.Inicio < finUtc && t.Fin > inicioUtc));
 
+    public Task<bool> HaySolapamientoEnCuentaAsync(int tenantId, DateTime inicioUtc, DateTime finUtc,
+        IReadOnlyCollection<int> excluirIds, CancellationToken cancellationToken = default)
+        => Task.FromResult(Turnos.Any(t =>
+            t.TenantId == tenantId && t.Estado != CteEstadosTurno.Cancelado && !excluirIds.Contains(t.Id)
+            && t.Inicio < finUtc && t.Fin > inicioUtc));
+
+    public Task<List<Turno>> ListarDeSerieDesdeAsync(int serieTurnoId, int indiceDesde, CancellationToken cancellationToken = default)
+        => Task.FromResult(Turnos
+            .Where(t => (t.SerieTurnoId ?? t.SerieTurno?.Id) == serieTurnoId && t.SerieIndice >= indiceDesde)
+            .OrderBy(t => t.SerieIndice)
+            .ToList());
+
     public void Agregar(Turno turno)
     {
         turno.Id = Turnos.Count + 1;

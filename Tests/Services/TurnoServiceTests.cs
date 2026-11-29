@@ -342,4 +342,33 @@ public class TurnoServiceTests
         Assert.Equal(0, lista.Single(t => t.Id == sinNotas.Id).CantidadNotas);
         Assert.Equal(1, (await Servicio().ObtenerAsync(conNotas.Id)).CantidadNotas);
     }
+
+    [Fact]
+    public async Task Mover_solo_un_turno_fijo_lo_saca_de_la_serie()
+    {
+        var creado = await Servicio().CrearAsync(Dto(15));
+        var turno = _turnos.Turnos.Single(t => t.Id == creado.Id);
+        turno.SerieTurnoId = 9;
+        turno.SerieIndice = 3;
+
+        var movido = await Servicio().ReprogramarAsync(creado.Id, Dto(16));
+
+        Assert.Null(movido.SerieTurnoId);
+        Assert.Null(turno.SerieIndice);
+    }
+
+    [Fact]
+    public async Task Editar_las_notas_de_un_turno_fijo_no_lo_saca_de_la_serie()
+    {
+        var creado = await Servicio().CrearAsync(Dto(15));
+        var turno = _turnos.Turnos.Single(t => t.Id == creado.Id);
+        turno.SerieTurnoId = 9;
+        turno.SerieIndice = 3;
+
+        var dto = Dto(15);
+        dto.Notas = "Trae estudios";
+        var editado = await Servicio().ReprogramarAsync(creado.Id, dto);
+
+        Assert.Equal(9, editado.SerieTurnoId);
+    }
 }

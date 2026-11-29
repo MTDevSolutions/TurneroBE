@@ -36,6 +36,13 @@ public class Turno : ITenantEntity
     /// recordatorio). Null = falta mandarlo. Mover el turno lo vuelve a null.</summary>
     public DateTime? RecordatorioEncoladoEn { get; set; }
 
+    /// <summary>Turno fijo al que pertenece. Null si es un turno suelto (o se sacó de la serie al moverlo).</summary>
+    public int? SerieTurnoId { get; set; }
+
+    /// <summary>Número de repetición dentro de la serie (0 = la primera).</summary>
+    public int? SerieIndice { get; set; }
+
     public Paciente Paciente { get; set; } = null!;
     public Sucursal Sucursal { get; set; } = null!;
+    public SerieTurno? SerieTurno { get; set; }
 }

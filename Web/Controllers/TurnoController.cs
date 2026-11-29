@@ -12,7 +12,7 @@ namespace Web.Controllers;
 [Route("api/turnos")]
 [Authorize(Policy = "Tenant")]
 [Tags("Turnos")]
-public class TurnoController(ITurnoService turnoService, IHistorialWhatsappService historialService) : ControllerBase
+public class TurnoController(ITurnoService turnoService, ISerieTurnoService serieService, IHistorialWhatsappService historialService) : ControllerBase
 {
     [HttpGet]
     [SwaggerOperation(Summary = "Turnos de un rango",
@@ -58,4 +58,31 @@ public class TurnoController(ITurnoService turnoService, IHistorialWhatsappServi
         Description = "Avisos enviados (con su estado) y respuestas del paciente, en orden.")]
     public async Task<ActionResult<BaseResponse<List<MensajeWhatsappDto>>>> Mensajes(int id, CancellationToken cancellationToken)
         => Ok(BaseResponse<List<MensajeWhatsappDto>>.Ok(await historialService.ListarPorTurnoAsync(id, cancellationToken)));
+
+    [HttpPost("serie")]
+    [SwaggerOperation(Summary = "Dar turno fijo",
+        Description = "Mismo paciente, día y hora cada 1 o 2 semanas. Sin fin (se generan 8 semanas y se van sumando), hasta una fecha o una cantidad de sesiones. El primer turno es obligatorio (409 si se superpone); las demás fechas que se superponen se saltean y vuelven en FechasSuperpuestas. Al paciente le llega un solo aviso.")]
+    public async Task<ActionResult<BaseResponse<SerieTurnoResultadoDto>>> CrearSerie([FromBody] SerieTurnoCrearDto dto, CancellationToken cancellationToken)
+    {
+        var resultado = await serieService.CrearAsync(dto, cancellationToken);
+        return Ok(BaseResponse<SerieTurnoResultadoDto>.Ok(resultado, "Turno fijo agendado.", true));
+    }
+
+    [HttpPut("{id:int}/serie")]
+    [SwaggerOperation(Summary = "Cambiar horario de este turno fijo y los siguientes",
+        Description = "Mueve este turno y los siguientes vivos de la serie al nuevo día/hora (vuelven a pendiente). Los que chocan con otro turno se cancelan y vuelven en FechasSuperpuestas. Al paciente le llega un solo aviso. Para mover solo este, PUT /api/turnos/{id} (lo saca de la serie).")]
+    public async Task<ActionResult<BaseResponse<SerieTurnoResultadoDto>>> EditarSerie(int id, [FromBody] SerieTurnoEditarDto dto, CancellationToken cancellationToken)
+    {
+        var resultado = await serieService.EditarDesdeAsync(id, dto, cancellationToken);
+        return Ok(BaseResponse<SerieTurnoResultadoDto>.Ok(resultado, "Turno fijo actualizado.", true));
+    }
+
+    [HttpPost("{id:int}/serie/terminar")]
+    [SwaggerOperation(Summary = "Dar de baja el turno fijo desde este turno",
+        Description = "Cancela este turno y los siguientes que no empezaron y no genera más. Al paciente le llega un solo aviso. Para cancelar solo este, POST /api/turnos/{id}/estado.")]
+    public async Task<ActionResult<BaseResponse<SerieTurnoResultadoDto>>> TerminarSerie(int id, [FromBody] SerieTurnoTerminarDto dto, CancellationToken cancellationToken)
+    {
+        var resultado = await serieService.TerminarDesdeAsync(id, dto, cancellationToken);
+        return Ok(BaseResponse<SerieTurnoResultadoDto>.Ok(resultado, "Turno fijo dado de baja.", true));
+    }
 }

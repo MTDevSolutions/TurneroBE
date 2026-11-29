@@ -14,6 +14,10 @@ public static class HoraArgentina
     public static DateTime ALocal(DateTime utc)
         => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Zona);
 
+    /// <summary>Hora de Argentina (sin zona) a UTC.</summary>
+    public static DateTime AUtc(DateTime local)
+        => TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), Zona);
+
     /// <summary>"lunes 1/12 a las 15:30"</summary>
     public static string FechaYHora(DateTime utc) => $"{Fecha(utc)} a las {Hora(utc)}";
 
