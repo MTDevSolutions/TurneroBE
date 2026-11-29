@@ -1,6 +1,7 @@
 using Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Shared.DTOs.Plataforma;
 using Shared.Responses;
 using Swashbuckle.AspNetCore.Annotations;
@@ -14,9 +15,21 @@ namespace Web.Controllers;
 public class TenantController(ITenantAdminService tenantAdminService) : ControllerBase
 {
     [HttpGet]
-    [SwaggerOperation(Summary = "Listar tenants", Description = "Todas las cuentas de profesionales de la plataforma (solo superadmin).")]
-    public async Task<ActionResult<BaseResponse<List<TenantDto>>>> Listar(CancellationToken cancellationToken)
-        => Ok(BaseResponse<List<TenantDto>>.Ok(await tenantAdminService.ListarAsync(cancellationToken)));
+    [SwaggerOperation(Summary = "Listar tenants",
+        Description = "Cuentas de la plataforma, filtrables por estado, situación de pago (sin_fecha, al_dia, por_vencer, en_gracia, vencida) y nombre.")]
+    public async Task<ActionResult<BaseResponse<List<TenantDto>>>> Listar([FromQuery] TenantFiltroDto filtro, CancellationToken cancellationToken)
+        => Ok(BaseResponse<List<TenantDto>>.Ok(await tenantAdminService.ListarAsync(filtro, cancellationToken)));
+
+    [HttpGet("{id:int}")]
+    [SwaggerOperation(Summary = "Detalle de tenant", Description = "Datos de la cuenta, sus usuarios, sus cobros y los datos propios de Turnix.")]
+    public async Task<ActionResult<BaseResponse<TenantDetalleDto>>> Obtener(int id, CancellationToken cancellationToken)
+        => Ok(BaseResponse<TenantDetalleDto>.Ok(await tenantAdminService.ObtenerAsync(id, cancellationToken)));
+
+    [HttpPut("{id:int}")]
+    [SwaggerOperation(Summary = "Editar tenant",
+        Description = "Nombre, especialidad, plan y vencimiento. Sin vencimiento no se suspende sola; sin fin de gracia, se calcula con los días de gracia.")]
+    public async Task<ActionResult<BaseResponse<TenantDetalleDto>>> Editar(int id, [FromBody] TenantEditarDto dto, CancellationToken cancellationToken)
+        => Ok(BaseResponse<TenantDetalleDto>.Ok(await tenantAdminService.EditarAsync(id, dto, cancellationToken), "Cuenta actualizada.", true));
 
     [HttpPost]
     [SwaggerOperation(Summary = "Alta de cuenta", Description = "Crea el tenant + su primer consultorio + el profesional como admin + su configuración.")]
@@ -27,29 +40,42 @@ public class TenantController(ITenantAdminService tenantAdminService) : Controll
     }
 
     [HttpPost("{id:int}/suspender")]
-    [SwaggerOperation(Summary = "Suspender tenant", Description = "Bloquea el acceso de la cuenta (sin borrar datos).")]
-    public async Task<ActionResult<BaseResponse<string>>> Suspender(int id, CancellationToken cancellationToken)
+    [SwaggerOperation(Summary = "Suspender tenant", Description = "Bloquea el acceso de la cuenta (sin borrar datos). El motivo es opcional y queda guardado.")]
+    public async Task<ActionResult<BaseResponse<string>>> Suspender(int id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] SuspenderTenantDto? dto, CancellationToken cancellationToken)
     {
-        await tenantAdminService.SuspenderAsync(id, cancellationToken);
+        await tenantAdminService.SuspenderAsync(id, dto?.Motivo, cancellationToken);
         return Ok(BaseResponse<string>.Ok("suspendido", "Tenant suspendido.", true));
     }
 
     [HttpPost("{id:int}/reactivar")]
-    [SwaggerOperation(Summary = "Reactivar tenant", Description = "Restaura el acceso de la cuenta.")]
+    [SwaggerOperation(Summary = "Reactivar tenant", Description = "Restaura el acceso de la cuenta. 409 si tiene la gracia vencida: primero el cobro o un vencimiento nuevo.")]
     public async Task<ActionResult<BaseResponse<string>>> Reactivar(int id, CancellationToken cancellationToken)
     {
         await tenantAdminService.ReactivarAsync(id, cancellationToken);
         return Ok(BaseResponse<string>.Ok("activo", "Tenant reactivado.", true));
     }
 
+    [HttpGet("{id:int}/pagos")]
+    [SwaggerOperation(Summary = "Listar cobros", Description = "Cobros de la cuenta, el más nuevo primero.")]
+    public async Task<ActionResult<BaseResponse<List<PagoSuscripcionDto>>>> ListarPagos(int id, CancellationToken cancellationToken)
+        => Ok(BaseResponse<List<PagoSuscripcionDto>>.Ok(await tenantAdminService.ListarPagosAsync(id, cancellationToken)));
+
     [HttpPost("{id:int}/pagos")]
-    [SwaggerOperation(Summary = "Registrar cobro", Description = "Registra un pago de suscripción del tenant.")]
+    [SwaggerOperation(Summary = "Registrar cobro",
+        Description = "Registra un pago de suscripción. El vencimiento pasa al día siguiente del período pagado (si es posterior al actual) y, si la cuenta estaba suspendida por falta de pago, se reactiva.")]
     public async Task<ActionResult<BaseResponse<PagoSuscripcionDto>>> RegistrarPago(int id, [FromBody] RegistrarPagoDto dto, CancellationToken cancellationToken)
     {
         var pago = await tenantAdminService.RegistrarPagoAsync(id, dto, cancellationToken);
         return Ok(BaseResponse<PagoSuscripcionDto>.Ok(pago, "Cobro registrado.", true));
     }
 
+    [HttpPost("{id:int}/usuarios/{usuarioId:int}/clave")]
+    [SwaggerOperation(Summary = "Resetear clave", Description = "Le pone una clave nueva a un usuario de la cuenta.")]
+    public async Task<ActionResult<BaseResponse<string>>> ResetearClave(int id, int usuarioId, [FromBody] ResetearClaveDto dto, CancellationToken cancellationToken)
+    {
+        await tenantAdminService.ResetearClaveAsync(id, usuarioId, dto.NuevaPassword, cancellationToken);
+        return Ok(BaseResponse<string>.Ok("ok", "Clave actualizada.", true));
+    }
 
     [HttpPut("{id:int}/whatsapp")]
     [SwaggerOperation(Summary = "Vincular WhatsApp",

@@ -661,6 +661,10 @@ namespace Infrastructure.Migrations
                     b.Property<DateTime?>("FechaProximoPago")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("MotivoSuspension")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
                     b.Property<string>("Nombre")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -669,6 +673,12 @@ namespace Infrastructure.Migrations
                     b.Property<string>("Plan")
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<DateTime?>("SuspendidoEn")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("SuspensionAutomatica")
+                        .HasColumnType("boolean");
 
                     b.Property<DateTime?>("TerminosAceptadosEn")
                         .HasColumnType("timestamp with time zone");

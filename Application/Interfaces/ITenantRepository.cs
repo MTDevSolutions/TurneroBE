@@ -17,6 +17,18 @@ public interface ITenantRepository
     /// <summary>Trae el tenant trackeado; null si no existe.</summary>
     Task<Tenant?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
 
+    /// <summary>Usuarios de la cuenta (sin filtro de tenant: el superadmin no tiene uno), sin trackear.</summary>
+    Task<List<Usuario>> UsuariosAsync(int tenantId, CancellationToken cancellationToken = default);
+
+    /// <summary>Un usuario de esa cuenta, trackeado; null si no existe o es de otra cuenta.</summary>
+    Task<Usuario?> UsuarioAsync(int tenantId, int usuarioId, CancellationToken cancellationToken = default);
+
+    /// <summary>Cobros de la cuenta, el más nuevo primero.</summary>
+    Task<List<PagoSuscripcion>> PagosAsync(int tenantId, CancellationToken cancellationToken = default);
+
+    /// <summary>Cuentas activas con la gracia vencida a <paramref name="ahora"/>, trackeadas (las suspende el worker).</summary>
+    Task<List<Tenant>> ActivasConGraciaVencidaAsync(DateTime ahora, CancellationToken cancellationToken = default);
+
     /// <summary>Suma un pago de suscripción al scope. El TenantId lo setea el servicio.</summary>
     void AgregarPago(PagoSuscripcion pago);
 

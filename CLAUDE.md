@@ -71,6 +71,15 @@ Backend del SaaS multi-tenant de turnos para profesionales de la salud independi
 - JWT de la cuenta lleva `tenant_id` + `rol`; el del superadmin no lleva `tenant_id`
   (`tipo_acceso=plataforma`). Policies `Tenant` y `Superadmin`.
 - `TenantSuspendidoMiddleware` → 403 `TENANT_SUSPENDIDO`.
+- **Contrato de plataforma** (lo usa la consola de superadmin común a todas las apps de MTDev; mantenerlo
+  igual en CellFixBE y BaseTenant): `GET /api/plataforma/info` (producto, planes `CtePlanes`, días de gracia,
+  campos del alta y la edición), `GET|POST /api/tenants` (filtros `estado`, `situacionPago`, `buscar`),
+  `GET|PUT /api/tenants/{id}`, `POST .../suspender` (motivo opcional) y `.../reactivar` (409 con la gracia
+  vencida), `GET|POST .../pagos`, `POST .../usuarios/{usuarioId}/clave`, `PUT .../whatsapp`.
+  Un cobro corre `FechaProximoPago` al día siguiente del período y `FechaFinGracia` `CtePlataforma.DiasGracia`
+  después; `SuspensionPorFaltaDePagoWorker` (cada hora) suspende las activas con la gracia vencida
+  (`SuspensionAutomatica = true`), y el próximo cobro que cubra hoy las reactiva. Una suspensión a mano solo
+  se levanta a mano. Sin vencimiento cargado, la cuenta nunca se suspende sola.
 - `TerminosPendientesMiddleware` → 403 `TERMINOS_PENDIENTES` si la cuenta no aceptó
   `CteTerminos.VersionVigente`. Libres: `/api/auth/*` y `/api/terminos/*`. Cambiar el texto de los
   términos = subir la versión (todas las cuentas vuelven a aceptar).
