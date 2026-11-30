@@ -3,6 +3,7 @@ using Application.Interfaces;
 using Application.UseCases.Whatsapp;
 using Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Shared.Constantes;
 
 namespace Infrastructure.Data;
 
@@ -52,6 +53,27 @@ public class TenantRepository(TurneroContext context) : ITenantRepository
 
     public async Task<Tenant?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
         => await context.Tenants.FirstOrDefaultAsync(t => t.Id == id, cancellationToken);
+
+    public async Task<List<Usuario>> UsuariosAsync(int tenantId, CancellationToken cancellationToken = default)
+        => await context.Usuarios.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => u.TenantId == tenantId)
+            .OrderBy(u => u.Nombre)
+            .ToListAsync(cancellationToken);
+
+    public async Task<Usuario?> UsuarioAsync(int tenantId, int usuarioId, CancellationToken cancellationToken = default)
+        => await context.Usuarios.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(u => u.TenantId == tenantId && u.Id == usuarioId, cancellationToken);
+
+    public async Task<List<PagoSuscripcion>> PagosAsync(int tenantId, CancellationToken cancellationToken = default)
+        => await context.PagosSuscripcion.AsNoTracking()
+            .Where(p => p.TenantId == tenantId)
+            .OrderByDescending(p => p.PeriodoHasta).ThenByDescending(p => p.Id)
+            .ToListAsync(cancellationToken);
+
+    public async Task<List<Tenant>> ActivasConGraciaVencidaAsync(DateTime ahora, CancellationToken cancellationToken = default)
+        => await context.Tenants
+            .Where(t => t.Estado == CteEstadosTenant.Activo && t.FechaFinGracia != null && t.FechaFinGracia < ahora)
+            .ToListAsync(cancellationToken);
 
     public void AgregarPago(PagoSuscripcion pago)
         => context.PagosSuscripcion.Add(pago);

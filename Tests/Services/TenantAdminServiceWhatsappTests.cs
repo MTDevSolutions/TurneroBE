@@ -17,7 +17,7 @@ public class TenantAdminServiceWhatsappTests
         => _tenant = _tenants.Agregar(new Tenant { Id = 1, Nombre = "Lic. Norte", Especialidad = "psicologia", Estado = "activo" });
 
     private TenantAdminService Servicio() => new(
-        _tenants, new PasswordServiceFake(), new SecurityContextServiceFake(), new TenantEstadoServiceFake(), _gateway, _uow);
+        _tenants, new PasswordServiceFake(), new SecurityContextServiceFake(), new TenantEstadoServiceFake(), _gateway, _uow, new RelojFake(DateTimeOffset.UtcNow));
 
     [Fact]
     public async Task Vincula_un_telefono_que_existe_en_el_gateway()

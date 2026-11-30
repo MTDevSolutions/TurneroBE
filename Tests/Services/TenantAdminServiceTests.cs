@@ -17,9 +17,10 @@ public class TenantAdminServiceTests
     private readonly TenantRepositoryFake _repo = new();
     private readonly TenantEstadoServiceFake _estado = new();
     private readonly UnitOfWorkFake _uow = new();
+    private readonly RelojFake _reloj = new(new DateTimeOffset(2026, 11, 29, 12, 0, 0, TimeSpan.Zero));
 
     private TenantAdminService Servicio() => new(
-        _repo, new PasswordServiceFake(), new SecurityContextServiceFake(id: 99), _estado, new WhatsappGatewayFake(), _uow);
+        _repo, new PasswordServiceFake(), new SecurityContextServiceFake(id: 99), _estado, new WhatsappGatewayFake(), _uow, _reloj);
 
     private static TenantCrearDto Alta(string especialidad = "psicologia", string celular = "11 2345-6789") => new()
     {

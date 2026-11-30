@@ -70,6 +70,9 @@ public static class DependencyInjection
         // Plataforma: gestión de cuentas (superadmin)
         services.AddScoped<ITenantRepository, TenantRepository>();
         services.AddScoped<ITenantAdminService, TenantAdminService>();
+        services.AddScoped<IPlataformaInfoService, PlataformaInfoService>();
+        services.AddScoped<ProcesadorSuspensiones>();
+        services.AddHostedService<SuspensionPorFaltaDePagoWorker>(); // suspende las cuentas con la gracia vencida
 
         // Multi-tenant: estado de la cuenta (suspensión y términos de uso)
         services.AddScoped<ITenantEstadoService, TenantEstadoService>();

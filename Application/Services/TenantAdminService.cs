@@ -15,17 +15,18 @@ public class TenantAdminService(
     ISecurityContextService currentUser,
     ITenantEstadoService tenantEstadoService,
     IWhatsappGateway gateway,
-    IUnitOfWork uow) : ITenantAdminService
+    IUnitOfWork uow,
+    TimeProvider reloj) : ITenantAdminService
 {
     public async Task<TenantDto> CrearAsync(TenantCrearDto dto, CancellationToken cancellationToken = default)
     {
-        var especialidad = (dto.Especialidad ?? string.Empty).Trim().ToLowerInvariant();
-        if (!CteEspecialidades.Todas.Contains(especialidad))
-            throw AppException.Validacion($"Especialidad inválida. Valores posibles: {string.Join(", ", CteEspecialidades.Todas)}.");
+        var especialidad = ValidarEspecialidad(dto.Especialidad);
 
         // El celular personal recibe los avisos de cancelación: uno mal cargado los manda a otra persona.
         var celular = TelefonoWhatsappHelper.Normalizar(dto.AdminCelular)
             ?? throw AppException.Validacion("El celular del profesional no es válido. Cargalo con código de área, sin 0 ni 15 (ej. 11 2345-6789).");
+
+        var plan = ValidarPlan(dto.Plan);
 
         var email = dto.AdminEmail.Trim().ToLowerInvariant(); // el login busca en minúsculas
         if (await repository.EmailUsuarioEnUsoAsync(email, cancellationToken))
@@ -35,9 +36,9 @@ public class TenantAdminService(
         {
             Nombre = dto.Nombre.Trim(),
             Especialidad = especialidad,
-            Plan = dto.Plan,
+            Plan = plan,
             Estado = CteEstadosTenant.Activo,
-            FechaAlta = DateTime.UtcNow
+            FechaAlta = Ahora()
         };
 
         var consultorio = new Sucursal
@@ -61,26 +62,95 @@ public class TenantAdminService(
         return Mapear(tenant);
     }
 
-    public async Task<List<TenantDto>> ListarAsync(CancellationToken cancellationToken = default)
+    public async Task<List<TenantDto>> ListarAsync(TenantFiltroDto? filtro = null, CancellationToken cancellationToken = default)
     {
-        var tenants = await repository.ListarAsync(cancellationToken);
-        return tenants.Select(Mapear).ToList();
+        var ahora = Ahora();
+        var lista = (await repository.ListarAsync(cancellationToken)).Select(t => Mapear(t, ahora));
+
+        // Pocas cuentas por producto: filtrar en memoria alcanza y deja la situación de pago en un solo lugar.
+        if (!string.IsNullOrWhiteSpace(filtro?.Estado))
+            lista = lista.Where(t => t.Estado == filtro.Estado.Trim().ToLowerInvariant());
+        if (!string.IsNullOrWhiteSpace(filtro?.SituacionPago))
+            lista = lista.Where(t => t.SituacionPago == filtro.SituacionPago.Trim().ToLowerInvariant());
+        if (!string.IsNullOrWhiteSpace(filtro?.Buscar))
+            lista = lista.Where(t => t.Nombre.Contains(filtro.Buscar.Trim(), StringComparison.OrdinalIgnoreCase));
+
+        return lista.ToList();
     }
 
-    public Task SuspenderAsync(int id, CancellationToken cancellationToken = default)
-        => CambiarEstadoAsync(id, CteEstadosTenant.Suspendido, cancellationToken);
+    public async Task<TenantDetalleDto> ObtenerAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var tenant = await repository.GetByIdAsync(id, cancellationToken)
+            ?? throw AppException.RegistroNoExiste();
+        return await DetalleAsync(tenant, cancellationToken);
+    }
 
-    public Task ReactivarAsync(int id, CancellationToken cancellationToken = default)
-        => CambiarEstadoAsync(id, CteEstadosTenant.Activo, cancellationToken);
+    public async Task<TenantDetalleDto> EditarAsync(int id, TenantEditarDto dto, CancellationToken cancellationToken = default)
+    {
+        var tenant = await repository.GetByIdAsync(id, cancellationToken)
+            ?? throw AppException.RegistroNoExiste();
 
-    public async Task<PagoSuscripcionDto> RegistrarPagoAsync(int id, RegistrarPagoDto dto, CancellationToken cancellationToken = default)
+        var especialidad = ValidarEspecialidad(dto.Especialidad);
+        var plan = ValidarPlan(dto.Plan);
+
+        DateTime? proximo = dto.FechaProximoPago is DateTime p ? VencimientoTenant.Dia(p) : null;
+        DateTime? gracia = dto.FechaFinGracia is DateTime g ? VencimientoTenant.Dia(g) : null;
+
+        if (gracia is not null && proximo is null)
+            throw AppException.Validacion("Para cargar el fin de gracia hace falta el vencimiento.");
+        if (gracia < proximo)
+            throw AppException.Validacion("La gracia no puede terminar antes del vencimiento.");
+
+        tenant.Nombre = dto.Nombre.Trim();
+        tenant.Especialidad = especialidad;
+        tenant.Plan = plan;
+        tenant.FechaProximoPago = proximo;
+        tenant.FechaFinGracia = proximo is DateTime vence ? gracia ?? VencimientoTenant.FinGracia(vence) : null;
+
+        await uow.GuardarAsync(cancellationToken);
+        return await DetalleAsync(tenant, cancellationToken);
+    }
+
+    public async Task SuspenderAsync(int id, string? motivo = null, CancellationToken cancellationToken = default)
+    {
+        var tenant = await repository.GetByIdAsync(id, cancellationToken)
+            ?? throw AppException.RegistroNoExiste();
+
+        tenant.Estado = CteEstadosTenant.Suspendido;
+        tenant.MotivoSuspension = string.IsNullOrWhiteSpace(motivo) ? null : motivo.Trim();
+        tenant.SuspendidoEn = Ahora();
+        tenant.SuspensionAutomatica = false; // a mano: solo se levanta a mano, aunque después pague
+
+        await GuardarEstadoAsync(tenant, cancellationToken);
+    }
+
+    public async Task ReactivarAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var tenant = await repository.GetByIdAsync(id, cancellationToken)
+            ?? throw AppException.RegistroNoExiste();
+
+        // Con la gracia vencida, el worker la volvería a suspender en la próxima pasada.
+        if (tenant.FechaFinGracia is DateTime gracia && gracia <= Ahora())
+            throw AppException.Conflicto("La cuenta tiene la gracia vencida: registrá el cobro o corré el vencimiento antes de reactivarla.");
+
+        Reactivar(tenant);
+        await GuardarEstadoAsync(tenant, cancellationToken);
+    }
+
+    public async Task<List<PagoSuscripcionDto>> ListarPagosAsync(int id, CancellationToken cancellationToken = default)
     {
         _ = await repository.GetByIdAsync(id, cancellationToken)
             ?? throw AppException.RegistroNoExiste();
+        return (await repository.PagosAsync(id, cancellationToken)).Select(MapearPago).ToList();
+    }
 
-        // El período son días de calendario; Npgsql solo guarda DateTime en UTC en columnas timestamptz.
-        var desde = DateTime.SpecifyKind(dto.PeriodoDesde.Date, DateTimeKind.Utc);
-        var hasta = DateTime.SpecifyKind(dto.PeriodoHasta.Date, DateTimeKind.Utc);
+    public async Task<PagoSuscripcionDto> RegistrarPagoAsync(int id, RegistrarPagoDto dto, CancellationToken cancellationToken = default)
+    {
+        var tenant = await repository.GetByIdAsync(id, cancellationToken)
+            ?? throw AppException.RegistroNoExiste();
+
+        var desde = VencimientoTenant.Dia(dto.PeriodoDesde);
+        var hasta = VencimientoTenant.Dia(dto.PeriodoHasta);
 
         if (hasta < desde)
             throw AppException.Validacion("El período del pago termina antes de empezar.");
@@ -92,35 +162,75 @@ public class TenantAdminService(
             Monto = dto.Monto,
             PeriodoDesde = desde,
             PeriodoHasta = hasta,
-            FechaRegistro = DateTime.UtcNow,
+            FechaRegistro = Ahora(),
             RegistradoPor = currentUser.Id
         };
-
         repository.AgregarPago(pago);
-        await uow.GuardarAsync(cancellationToken);
 
-        return new PagoSuscripcionDto
+        // El cobro corre el vencimiento, pero uno de un período viejo (cargado tarde) no lo atrasa.
+        var proximo = VencimientoTenant.ProximoPagoTrasCobro(hasta);
+        if (tenant.FechaProximoPago is null || proximo > tenant.FechaProximoPago)
         {
-            Id = pago.Id,
-            TenantId = pago.TenantId,
-            Monto = pago.Monto,
-            PeriodoDesde = pago.PeriodoDesde,
-            PeriodoHasta = pago.PeriodoHasta,
-            FechaRegistro = pago.FechaRegistro,
-            RegistradoPor = pago.RegistradoPor
-        };
+            tenant.FechaProximoPago = proximo;
+            tenant.FechaFinGracia = VencimientoTenant.FinGracia(proximo);
+        }
+
+        // Solo se levanta sola la suspensión que puso el sistema por falta de pago.
+        var reactivada = tenant.Estado == CteEstadosTenant.Suspendido && tenant.SuspensionAutomatica
+            && tenant.FechaFinGracia > Ahora();
+        if (reactivada)
+            Reactivar(tenant);
+
+        await uow.GuardarAsync(cancellationToken);
+        if (reactivada)
+            tenantEstadoService.InvalidarCache(id);
+
+        return MapearPago(pago);
     }
 
-    private async Task CambiarEstadoAsync(int id, string estado, CancellationToken cancellationToken)
+    public async Task ResetearClaveAsync(int id, int usuarioId, string nuevaPassword, CancellationToken cancellationToken = default)
     {
-        var tenant = await repository.GetByIdAsync(id, cancellationToken)
+        if (string.IsNullOrWhiteSpace(nuevaPassword) || nuevaPassword.Length < 8)
+            throw AppException.Validacion("La clave tiene que tener al menos 8 caracteres.");
+
+        var usuario = await repository.UsuarioAsync(id, usuarioId, cancellationToken)
             ?? throw AppException.RegistroNoExiste();
 
-        tenant.Estado = estado;
+        usuario.PasswordHash = passwordService.Encriptar(nuevaPassword);
+        await uow.GuardarAsync(cancellationToken);
+    }
+
+    private static void Reactivar(Tenant tenant)
+    {
+        tenant.Estado = CteEstadosTenant.Activo;
+        tenant.MotivoSuspension = null;
+        tenant.SuspendidoEn = null;
+        tenant.SuspensionAutomatica = false;
+    }
+
+    private async Task GuardarEstadoAsync(Tenant tenant, CancellationToken cancellationToken)
+    {
         await uow.GuardarAsync(cancellationToken);
 
         // Sin esto, las sesiones abiertas siguen entrando hasta que venza el caché.
-        tenantEstadoService.InvalidarCache(id);
+        tenantEstadoService.InvalidarCache(tenant.Id);
+    }
+
+    private static string ValidarEspecialidad(string? valor)
+    {
+        var especialidad = (valor ?? string.Empty).Trim().ToLowerInvariant();
+        if (!CteEspecialidades.Todas.Contains(especialidad))
+            throw AppException.Validacion($"Especialidad inválida. Valores posibles: {string.Join(", ", CteEspecialidades.Todas)}.");
+        return especialidad;
+    }
+
+    private static string? ValidarPlan(string? valor)
+    {
+        if (string.IsNullOrWhiteSpace(valor)) return null;
+        var plan = valor.Trim().ToLowerInvariant();
+        if (CtePlanes.Buscar(plan) is null)
+            throw AppException.Validacion($"Plan inválido. Valores posibles: {string.Join(", ", CtePlanes.Todos.Select(p => p.Clave))}.");
+        return plan;
     }
 
     public async Task<TenantDto> VincularWhatsappAsync(int id, int? telefonoId, CancellationToken cancellationToken = default)
@@ -158,18 +268,75 @@ public class TenantAdminService(
         return Mapear(tenant);
     }
 
-    private static TenantDto Mapear(Tenant t) => new()
+    private DateTime Ahora() => reloj.GetUtcNow().UtcDateTime;
+
+    private async Task<TenantDetalleDto> DetalleAsync(Tenant t, CancellationToken cancellationToken)
     {
-        Id = t.Id,
-        Nombre = t.Nombre,
-        Especialidad = t.Especialidad,
-        Estado = t.Estado,
-        Plan = t.Plan,
-        FechaAlta = t.FechaAlta,
-        FechaProximoPago = t.FechaProximoPago,
-        FechaFinGracia = t.FechaFinGracia,
-        WhatsappTelefonoId = t.WhatsappTelefonoId,
-        TerminosVersionAceptada = t.TerminosVersionAceptada,
-        TerminosAceptadosEn = t.TerminosAceptadosEn
+        var detalle = new TenantDetalleDto();
+        Completar(detalle, t, Ahora());
+        detalle.WhatsappEstadoDesde = t.WhatsappEstadoDesde;
+        detalle.Usuarios = (await repository.UsuariosAsync(t.Id, cancellationToken)).Select(u => new TenantUsuarioDto
+        {
+            Id = u.Id,
+            Nombre = u.Nombre,
+            Email = u.Email,
+            Rol = u.Rol,
+            Activo = u.Activo
+        }).ToList();
+        detalle.Pagos = (await repository.PagosAsync(t.Id, cancellationToken)).Select(MapearPago).ToList();
+        detalle.Extras =
+        [
+            new() { Etiqueta = "Especialidad", Valor = PlataformaInfoService.EtiquetaEspecialidad(t.Especialidad) },
+            new()
+            {
+                Etiqueta = "Términos de uso",
+                Valor = t.TerminosVersionAceptada is null
+                    ? "Sin aceptar"
+                    : t.TerminosVersionAceptada == CteTerminos.VersionVigente
+                        ? $"Aceptados (versión {t.TerminosVersionAceptada})"
+                        : $"Versión vieja ({t.TerminosVersionAceptada}): tiene que aceptar la {CteTerminos.VersionVigente}"
+            },
+        ];
+        return detalle;
+    }
+
+    private static TenantDto Mapear(Tenant t, DateTime ahora)
+    {
+        var dto = new TenantDto();
+        Completar(dto, t, ahora);
+        return dto;
+    }
+
+    private TenantDto Mapear(Tenant t) => Mapear(t, Ahora());
+
+    private static void Completar(TenantDto dto, Tenant t, DateTime ahora)
+    {
+        dto.Id = t.Id;
+        dto.Nombre = t.Nombre;
+        dto.Especialidad = t.Especialidad;
+        dto.Estado = t.Estado;
+        dto.Plan = t.Plan;
+        dto.FechaAlta = t.FechaAlta;
+        dto.FechaProximoPago = t.FechaProximoPago;
+        dto.FechaFinGracia = t.FechaFinGracia;
+        dto.SituacionPago = VencimientoTenant.Situacion(t.FechaProximoPago, t.FechaFinGracia, ahora);
+        dto.MotivoSuspension = t.MotivoSuspension;
+        dto.SuspendidoEn = t.SuspendidoEn;
+        dto.SuspensionAutomatica = t.SuspensionAutomatica;
+        dto.WhatsappTelefonoId = t.WhatsappTelefonoId;
+        dto.WhatsappEstadoSesion = t.WhatsappEstadoSesion;
+        dto.TerminosVersionAceptada = t.TerminosVersionAceptada;
+        dto.TerminosAceptadosEn = t.TerminosAceptadosEn;
+    }
+
+    private static PagoSuscripcionDto MapearPago(PagoSuscripcion p) => new()
+    {
+        Id = p.Id,
+        TenantId = p.TenantId,
+        Monto = p.Monto,
+        PeriodoDesde = p.PeriodoDesde,
+        PeriodoHasta = p.PeriodoHasta,
+        FechaRegistro = p.FechaRegistro,
+        RegistradoPor = p.RegistradoPor
     };
 }
