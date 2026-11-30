@@ -22,6 +22,17 @@ public class Tenant
     /// <summary>Hasta cuándo puede seguir operando impago antes de suspenderse.</summary>
     public DateTime? FechaFinGracia { get; set; }
 
+    /// <summary>Por qué se suspendió la cuenta (lo escribe el superadmin, o el worker por falta de pago).
+    /// Null mientras está activa.</summary>
+    public string? MotivoSuspension { get; set; }
+
+    /// <summary>Cuándo se suspendió (UTC). Null mientras está activa.</summary>
+    public DateTime? SuspendidoEn { get; set; }
+
+    /// <summary>True si la suspendió el worker por falta de pago: registrar un cobro la reactiva sola.
+    /// Una suspensión a mano solo se levanta a mano.</summary>
+    public bool SuspensionAutomatica { get; set; }
+
     /// <summary>Id del Telefono en Wabix Gateway por el que salen los avisos. Lo carga el superadmin.
     /// Null = el profesional todavía no vinculó su número.</summary>
     public int? WhatsappTelefonoId { get; set; }

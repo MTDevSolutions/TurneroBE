@@ -1,6 +1,7 @@
 using Application.Interfaces;
 using Application.UseCases.Whatsapp;
 using Domain.Entities;
+using Shared.Constantes;
 
 namespace Tests.Fakes;
 
@@ -35,6 +36,23 @@ public class TenantRepositoryFake : ITenantRepository
 
     public Task<Tenant?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
         => Task.FromResult(_tenants.FirstOrDefault(t => t.Id == id));
+
+    public List<Usuario> Usuarios { get; } = [];
+
+    public Task<List<Usuario>> UsuariosAsync(int tenantId, CancellationToken cancellationToken = default)
+        => Task.FromResult(Usuarios.Where(u => u.TenantId == tenantId).OrderBy(u => u.Nombre).ToList());
+
+    public Task<Usuario?> UsuarioAsync(int tenantId, int usuarioId, CancellationToken cancellationToken = default)
+        => Task.FromResult(Usuarios.FirstOrDefault(u => u.TenantId == tenantId && u.Id == usuarioId));
+
+    public Task<List<PagoSuscripcion>> PagosAsync(int tenantId, CancellationToken cancellationToken = default)
+        => Task.FromResult(Pagos.Where(p => p.TenantId == tenantId)
+            .OrderByDescending(p => p.PeriodoHasta).ThenByDescending(p => p.Id).ToList());
+
+    public Task<List<Tenant>> ActivasConGraciaVencidaAsync(DateTime ahora, CancellationToken cancellationToken = default)
+        => Task.FromResult(_tenants
+            .Where(t => t.Estado == CteEstadosTenant.Activo && t.FechaFinGracia != null && t.FechaFinGracia < ahora)
+            .ToList());
 
     public void AgregarPago(PagoSuscripcion pago) => Pagos.Add(pago);
 

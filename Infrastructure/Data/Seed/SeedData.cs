@@ -53,13 +53,13 @@ public static class SeedData
         var psico = new Tenant
         {
             Nombre = "Lic. Demo Psicología", Especialidad = CteEspecialidades.Psicologia,
-            Estado = CteEstadosTenant.Activo, Plan = "demo", FechaAlta = DateTime.UtcNow,
+            Estado = CteEstadosTenant.Activo, Plan = CtePlanes.Piloto, FechaAlta = DateTime.UtcNow,
             TerminosVersionAceptada = CteTerminos.VersionVigente, TerminosAceptadosEn = DateTime.UtcNow
         };
         var fono = new Tenant
         {
             Nombre = "Lic. Demo Fonoaudiología", Especialidad = CteEspecialidades.Fonoaudiologia,
-            Estado = CteEstadosTenant.Activo, Plan = "demo", FechaAlta = DateTime.UtcNow
+            Estado = CteEstadosTenant.Activo, Plan = CtePlanes.Piloto, FechaAlta = DateTime.UtcNow
         };
         context.Tenants.AddRange(psico, fono);
         await context.SaveChangesAsync(cancellationToken);
