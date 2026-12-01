@@ -264,4 +264,41 @@ public class TenantAdminServicePlataformaTests
 
         Assert.Equal(404, ex.StatusCode);
     }
+
+    // --- Email de un usuario ---
+
+    [Fact]
+    public async Task Cambiar_email_guarda_el_nuevo_y_lo_devuelve()
+    {
+        var ana = new Usuario { Id = 1, TenantId = 5, Nombre = "Ana", Email = "vieja@x.com", Rol = CteRoles.Admin };
+        _repo.Usuarios.Add(ana);
+
+        var dto = await Servicio().CambiarEmailUsuarioAsync(5, 1, "  Nueva@X.com ");
+
+        Assert.Equal("nueva@x.com", ana.Email);
+        Assert.Equal("nueva@x.com", dto.Email);
+        Assert.Equal(1, _uow.Guardados);
+    }
+
+    [Fact]
+    public async Task Cambiar_email_a_uno_en_uso_da_409_y_no_guarda()
+    {
+        _repo.Usuarios.Add(new Usuario { Id = 1, TenantId = 5, Nombre = "Ana", Email = "vieja@x.com", Rol = CteRoles.Admin });
+        _repo.EmailsEnUso.Add("nueva@x.com");
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => Servicio().CambiarEmailUsuarioAsync(5, 1, "  Nueva@X.com "));
+
+        Assert.Equal(409, ex.StatusCode);
+        Assert.Equal(0, _uow.Guardados);
+    }
+
+    [Fact]
+    public async Task Cambiar_email_de_un_usuario_de_otro_tenant_da_404()
+    {
+        _repo.Usuarios.Add(new Usuario { Id = 1, TenantId = 6, Nombre = "Otra", Email = "otra@x.com", Rol = CteRoles.Admin });
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => Servicio().CambiarEmailUsuarioAsync(5, 1, "nueva@x.com"));
+
+        Assert.Equal(404, ex.StatusCode);
+    }
 }
