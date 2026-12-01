@@ -200,6 +200,36 @@ public class TenantAdminService(
         await uow.GuardarAsync(cancellationToken);
     }
 
+    public async Task<TenantUsuarioDto> CambiarEmailUsuarioAsync(int id, int usuarioId, string nuevoEmail, CancellationToken cancellationToken = default)
+    {
+        // El login busca en minúsculas.
+        var email = (nuevoEmail ?? string.Empty).Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(email))
+            throw AppException.Validacion("Ingresá el email nuevo.");
+
+        var usuario = await repository.UsuarioAsync(id, usuarioId, cancellationToken)
+            ?? throw AppException.RegistroNoExiste();
+
+        if (usuario.Email != email)
+        {
+            if (await repository.EmailUsuarioEnUsoAsync(email, cancellationToken))
+                throw AppException.Conflicto($"El email '{email}' ya está en uso.");
+
+            usuario.Email = email;
+            // El índice único cubre la carrera entre el chequeo y el guardado.
+            await uow.GuardarTraduciendoDuplicadoAsync(CteIndices.UsuarioEmail, $"El email '{email}' ya está en uso.", cancellationToken);
+        }
+
+        return new TenantUsuarioDto
+        {
+            Id = usuario.Id,
+            Nombre = usuario.Nombre,
+            Email = usuario.Email,
+            Rol = usuario.Rol,
+            Activo = usuario.Activo
+        };
+    }
+
     private static void Reactivar(Tenant tenant)
     {
         tenant.Estado = CteEstadosTenant.Activo;
