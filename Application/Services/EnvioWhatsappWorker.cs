@@ -20,9 +20,10 @@ public class EnvioWhatsappWorker(
     {
         using (var scope = scopeFactory.CreateScope())
         {
-            if (!scope.ServiceProvider.GetRequiredService<IWhatsappGateway>().Configurado)
+            if (!scope.ServiceProvider.GetRequiredService<IWhatsappGateway>().Configurado
+                && !scope.ServiceProvider.GetRequiredService<IWhatsappOficial>().Configurado)
             {
-                logger.LogInformation("WhatsappGateway sin configurar: el envío de WhatsApp queda deshabilitado.");
+                logger.LogInformation("WhatsappGateway y WhatsappOficial sin configurar: el envío de WhatsApp queda deshabilitado.");
                 return;
             }
         }

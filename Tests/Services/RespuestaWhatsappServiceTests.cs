@@ -205,4 +205,30 @@ public class RespuestaWhatsappServiceTests
         Assert.Equal(CteMensajesWhatsapp.TipoConfirmacionRecibida, respuesta.Tipo);
         Assert.StartsWith("¡Genial Ana! Nos vemos el ", respuesta.Texto);
     }
+
+    // --- Canal oficial ---
+
+    [Fact]
+    public async Task Oficial_si_confirma_y_un_reintento_de_meta_no_se_procesa_dos_veces()
+    {
+        _cuenta.WhatsappOficialPhoneNumberId = "PN1";
+
+        await Servicio().ProcesarOficialAsync(1, "wamid.X", Celular, "sí", Ahora.UtcDateTime);
+        await Servicio().ProcesarOficialAsync(1, "wamid.X", Celular, "sí", Ahora.UtcDateTime);
+
+        Assert.Equal(CteEstadosTurno.Confirmado, _turno.Estado);
+        var entrante = Assert.Single(_entrantes.Mensajes);
+        Assert.Equal("wamid.X", entrante.MetaMensajeId);
+        Assert.Null(entrante.GatewayMensajeId);
+        Assert.Equal(CteMensajesWhatsapp.TipoConfirmacionRecibida, Assert.Single(_salientes.Mensajes).Tipo);
+    }
+
+    [Fact]
+    public async Task Oficial_se_ignora_si_la_cuenta_no_usa_la_api_oficial()
+    {
+        await Servicio().ProcesarOficialAsync(1, "wamid.Y", Celular, "no", Ahora.UtcDateTime);
+
+        Assert.Equal(CteEstadosTurno.Pendiente, _turno.Estado);
+        Assert.Empty(_entrantes.Mensajes);
+    }
 }

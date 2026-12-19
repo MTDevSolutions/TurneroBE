@@ -11,6 +11,10 @@ public class MensajeEntranteRepository(TurneroContext context) : IMensajeEntrant
         => await context.MensajesEntrantes.IgnoreQueryFilters()
             .AnyAsync(m => m.GatewayMensajeId == gatewayMensajeId, cancellationToken);
 
+    public async Task<bool> ExisteMetaAsync(string metaMensajeId, CancellationToken cancellationToken = default)
+        => await context.MensajesEntrantes.IgnoreQueryFilters()
+            .AnyAsync(m => m.MetaMensajeId == metaMensajeId, cancellationToken);
+
     public void Agregar(MensajeEntrante mensaje) => context.MensajesEntrantes.Add(mensaje);
 
     public async Task<List<MensajeEntrante>> ListarPorTurnoAsync(int turnoId, CancellationToken cancellationToken = default)

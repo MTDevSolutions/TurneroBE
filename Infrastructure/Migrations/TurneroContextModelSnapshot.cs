@@ -126,8 +126,12 @@ namespace Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
-                    b.Property<long>("GatewayMensajeId")
+                    b.Property<long?>("GatewayMensajeId")
                         .HasColumnType("bigint");
+
+                    b.Property<string>("MetaMensajeId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
 
                     b.Property<string>("Numero")
                         .IsRequired()
@@ -162,7 +166,13 @@ namespace Infrastructure.Migrations
 
                     b.HasIndex("GatewayMensajeId")
                         .IsUnique()
-                        .HasDatabaseName("UX_MensajesEntrantes_GatewayMensajeId");
+                        .HasDatabaseName("UX_MensajesEntrantes_GatewayMensajeId")
+                        .HasFilter("\"GatewayMensajeId\" IS NOT NULL");
+
+                    b.HasIndex("MetaMensajeId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_MensajesEntrantes_MetaMensajeId")
+                        .HasFilter("\"MetaMensajeId\" IS NOT NULL");
 
                     b.HasIndex("PacienteId");
 
@@ -697,6 +707,17 @@ namespace Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<DateTime?>("WhatsappOficialConectadoEn")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("WhatsappOficialNumero")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<string>("WhatsappOficialPhoneNumberId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.Property<int?>("WhatsappTelefonoId")
                         .HasColumnType("integer");
 
@@ -704,6 +725,11 @@ namespace Infrastructure.Migrations
                         .HasColumnType("bigint");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("WhatsappOficialPhoneNumberId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Tenants_WhatsappOficialPhoneNumberId")
+                        .HasFilter("\"WhatsappOficialPhoneNumberId\" IS NOT NULL");
 
                     b.HasIndex("WhatsappTelefonoId")
                         .IsUnique()

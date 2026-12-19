@@ -9,13 +9,15 @@ using Shared.Constantes;
 namespace Application.Services;
 
 /// <summary>
-/// Una pasada del envío: reclama pendientes de todas las cuentas, los manda al gateway y registra
-/// el resultado. Separada del BackgroundService para poder probarla sin levantar un host.
+/// Una pasada del envío: reclama pendientes de todas las cuentas, los manda al gateway (o a Wabix
+/// Oficial si la cuenta conectó la API oficial de Meta) y registra el resultado. Separada del
+/// BackgroundService para poder probarla sin levantar un host.
 /// </summary>
 public class ProcesadorEnvioWhatsapp(
     IMensajeWhatsappRepository mensajeRepository,
     ITenantRepository tenantRepository,
     IWhatsappGateway gateway,
+    IWhatsappOficial oficial,
     IUnitOfWork uow,
     ILogger<ProcesadorEnvioWhatsapp> logger)
 {
@@ -71,17 +73,23 @@ public class ProcesadorEnvioWhatsapp(
             return;
         }
 
-        // Sin la aceptación vigente de los términos no sale nada por el canal no oficial.
-        if (tenant.TerminosVersionAceptada != CteTerminos.VersionVigente)
+        // La API oficial tiene prioridad: si la cuenta la conectó, nada sale por el gateway.
+        int telefonoId = 0;
+        if (!tenant.UsaOficial)
         {
-            Descartar(mensaje, "La cuenta no aceptó los términos de uso vigentes.");
-            return;
-        }
+            // Sin la aceptación vigente de los términos no sale nada por el canal no oficial.
+            if (tenant.TerminosVersionAceptada != CteTerminos.VersionVigente)
+            {
+                Descartar(mensaje, "La cuenta no aceptó los términos de uso vigentes.");
+                return;
+            }
 
-        if (tenant.WhatsappTelefonoId is not int telefonoId)
-        {
-            Descartar(mensaje, "Todavía no está vinculado el WhatsApp de la cuenta.");
-            return;
+            if (tenant.WhatsappTelefonoId is not int id)
+            {
+                Descartar(mensaje, "Todavía no está vinculado el WhatsApp de la cuenta.");
+                return;
+            }
+            telefonoId = id;
         }
 
         if (MotivoTurnoCambio(mensaje, ahora) is string motivo)
@@ -96,7 +104,9 @@ public class ProcesadorEnvioWhatsapp(
             return;
         }
 
-        var respuesta = await gateway.EnviarTextoAsync(telefonoId, mensaje.Destino, mensaje.Texto, ct);
+        var respuesta = tenant.UsaOficial
+            ? await EnviarOficialAsync(mensaje, tenant, ct)
+            : await gateway.EnviarTextoAsync(telefonoId, mensaje.Destino, mensaje.Texto, ct);
 
         // `ahora` es el de la pasada (reclamo y vigencia); tras la llamada al gateway ya pasó tiempo,
         // así que el backoff y EnviadoEn salen del reloj de este momento.
@@ -121,7 +131,9 @@ public class ProcesadorEnvioWhatsapp(
                 mensaje.Intentos++;
                 mensaje.UltimoError = Recortar(respuesta.Error);
                 if (respuesta.StatusCode is 401 or 403)
-                    logger.LogError("El gateway de WhatsApp rechazó al turnero (API key inválida o empresa inactiva): revisar WhatsappGateway:ApiKey y el estado de la empresa en el gateway.");
+                    logger.LogError(tenant!.UsaOficial
+                        ? "Wabix Oficial rechazó al turnero (API key inválida): revisar WhatsappOficial:ApiKey."
+                        : "El gateway de WhatsApp rechazó al turnero (API key inválida o empresa inactiva): revisar WhatsappGateway:ApiKey y el estado de la empresa en el gateway.");
 
                 if (mensaje.Intentos >= CteMensajesWhatsapp.MaxIntentos)
                     mensaje.Estado = CteMensajesWhatsapp.Fallido;
@@ -129,6 +141,33 @@ public class ProcesadorEnvioWhatsapp(
                     mensaje.ProximoIntentoEn = alResultado + CteMensajesWhatsapp.Backoff(mensaje.Intentos);
                 break;
         }
+    }
+
+    /// <summary>
+    /// Por la API oficial, lo que inicia conversación sale con su plantilla de Meta (CtePlantillasMeta) y
+    /// los datos del turno de este momento; las respuestas automáticas, con el texto ya armado.
+    /// </summary>
+    private Task<RespuestaEnvioGateway> EnviarOficialAsync(MensajeWhatsapp mensaje, TenantWhatsappInfo tenant, CancellationToken ct)
+    {
+        var phoneNumberId = tenant.WhatsappOficialPhoneNumberId!;
+        var turno = mensaje.Turno;
+        var plantilla = CtePlantillasMeta.Para(mensaje.Tipo, turno?.Estado == CteEstadosTurno.Confirmado);
+
+        if (plantilla is null || turno?.Paciente is null)
+            return oficial.EnviarTextoAsync(phoneNumberId, mensaje.Destino, mensaje.Texto, ct);
+
+        var variables = VariablesMensaje.De(turno, tenant.Nombre);
+        var valores = plantilla.Variables.Select(v => v switch
+        {
+            CtePlantillasMeta.Variable.Paciente => variables.Paciente,
+            CtePlantillasMeta.Variable.PacienteCompleto => $"{variables.Paciente} {variables.Apellido}".Trim(),
+            CtePlantillasMeta.Variable.Profesional => variables.Profesional,
+            CtePlantillasMeta.Variable.Fecha => variables.Fecha,
+            CtePlantillasMeta.Variable.Hora => variables.Hora,
+            _ => variables.Lugar,
+        }).ToList();
+
+        return oficial.EnviarPlantillaAsync(phoneNumberId, mensaje.Destino, new EnvioPlantillaMeta(plantilla, valores), ct);
     }
 
     /// <summary>

@@ -23,6 +23,12 @@ public static class CteIndices
     /// <summary>Único: el gateway reintenta el webhook, y una misma respuesta no se procesa dos veces.</summary>
     public const string MensajeEntranteGateway = "UX_MensajesEntrantes_GatewayMensajeId";
 
+    /// <summary>Único entre no nulos: Meta reintenta los webhooks y un mismo mensaje (wamid) no se procesa dos veces.</summary>
+    public const string MensajeEntranteMeta = "UX_MensajesEntrantes_MetaMensajeId";
+
+    /// <summary>Único entre no nulos: un número de la API oficial pertenece a una sola cuenta.</summary>
+    public const string TenantWhatsappOficial = "UX_Tenants_WhatsappOficialPhoneNumberId";
+
     /// <summary>Único (TenantId, Clave): una sola versión propia de cada mensaje por cuenta.</summary>
     public const string PlantillaMensajeClave = "UX_PlantillasMensaje_TenantId_Clave";
 
