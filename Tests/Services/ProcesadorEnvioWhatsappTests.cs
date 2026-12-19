@@ -14,6 +14,7 @@ public class ProcesadorEnvioWhatsappTests
     private readonly MensajeWhatsappRepositoryFake _mensajes = new();
     private readonly TenantRepositoryFake _tenants = new();
     private readonly WhatsappGatewayFake _gateway = new();
+    private readonly WhatsappOficialFake _oficial = new();
     private readonly UnitOfWorkFake _uow = new();
     private readonly Tenant _tenant;
 
@@ -21,7 +22,7 @@ public class ProcesadorEnvioWhatsappTests
         => _tenant = _tenants.Agregar(new Tenant { Id = 1, Nombre = "Lic. Norte", Especialidad = "psicologia", Estado = "activo", WhatsappTelefonoId = 7, TerminosVersionAceptada = CteTerminos.VersionVigente });
 
     private ProcesadorEnvioWhatsapp Procesador()
-        => new(_mensajes, _tenants, _gateway, _uow, NullLogger<ProcesadorEnvioWhatsapp>.Instance);
+        => new(_mensajes, _tenants, _gateway, _oficial, _uow, NullLogger<ProcesadorEnvioWhatsapp>.Instance);
 
     private MensajeWhatsapp Pendiente(DateTime? creadoEn = null, int intentos = 0)
     {
@@ -258,4 +259,96 @@ public class ProcesadorEnvioWhatsappTests
 
         Assert.Equal(CteMensajesWhatsapp.Enviado, m.Estado);
     }
+
+    // --- Canal oficial (API de Meta) ---
+
+    private void UsarOficial() => _tenant.WhatsappOficialPhoneNumberId = "PN1";
+
+    private MensajeWhatsapp PendienteOficial(string tipo, string estadoTurno = CteEstadosTurno.Pendiente)
+    {
+        var m = PendienteDeTurno(estadoTurno, Ahora.AddDays(1));
+        m.Tipo = tipo;
+        m.Turno!.Sucursal = new Sucursal { Nombre = "Consultorio Centro", Direccion = "Belgrano 10" };
+        return m;
+    }
+
+    [Fact]
+    public async Task Oficial_el_recordatorio_sale_con_su_plantilla_y_los_datos_del_turno()
+    {
+        UsarOficial();
+        var m = PendienteOficial(CteMensajesWhatsapp.TipoRecordatorio);
+
+        await Procesador().ProcesarAsync(Ahora, default);
+
+        Assert.Empty(_gateway.Envios);
+        var (pn, destino, envio) = Assert.Single(_oficial.Plantillas);
+        Assert.Equal("PN1", pn);
+        Assert.Equal("5491123456789", destino);
+        Assert.Same(CtePlantillasMeta.Recordatorio, envio.Plantilla);
+        Assert.Equal(5, envio.Valores.Count);
+        Assert.Equal("Ana", envio.Valores[0]);
+        Assert.Equal("Lic. Norte", envio.Valores[1]);
+        Assert.Equal("Consultorio Centro (Belgrano 10)", envio.Valores[4]);
+        Assert.Equal(CteMensajesWhatsapp.Enviado, m.Estado);
+        Assert.Equal("wamid.1", m.GatewayMessageId);
+    }
+
+    [Fact]
+    public async Task Oficial_recordatorio_de_turno_confirmado_no_vuelve_a_pedir_confirmacion()
+    {
+        UsarOficial();
+        PendienteOficial(CteMensajesWhatsapp.TipoRecordatorio, CteEstadosTurno.Confirmado);
+
+        await Procesador().ProcesarAsync(Ahora, default);
+
+        Assert.Same(CtePlantillasMeta.RecordatorioConfirmado, Assert.Single(_oficial.Plantillas).Envio.Plantilla);
+    }
+
+    [Fact]
+    public async Task Oficial_las_respuestas_automaticas_salen_como_texto()
+    {
+        UsarOficial();
+        var m = PendienteOficial(CteMensajesWhatsapp.TipoConfirmacionRecibida, CteEstadosTurno.Confirmado);
+
+        await Procesador().ProcesarAsync(Ahora, default);
+
+        Assert.Empty(_oficial.Plantillas);
+        Assert.Equal(("PN1", "5491123456789", "hola"), Assert.Single(_oficial.Textos));
+        Assert.Equal(CteMensajesWhatsapp.Enviado, m.Estado);
+    }
+
+    [Fact]
+    public async Task Oficial_no_depende_del_telefono_del_gateway()
+    {
+        UsarOficial();
+        _tenant.WhatsappTelefonoId = null;
+        PendienteOficial(CteMensajesWhatsapp.TipoAviso);
+
+        await Procesador().ProcesarAsync(Ahora, default);
+
+        Assert.Same(CtePlantillasMeta.AvisoTurno, Assert.Single(_oficial.Plantillas).Envio.Plantilla);
+    }
+
+    [Fact]
+    public async Task Oficial_error_de_meta_reintenta_igual_que_el_gateway()
+    {
+        UsarOficial();
+        var m = PendienteOficial(CteMensajesWhatsapp.TipoAviso);
+        _oficial.Respuestas.Enqueue(new RespuestaEnvioGateway(502, null, "Meta caída"));
+
+        await Procesador().ProcesarAsync(Ahora, default);
+
+        Assert.Equal(CteMensajesWhatsapp.Pendiente, m.Estado);
+        Assert.Equal(1, m.Intentos);
+        Assert.Equal("Meta caída", m.UltimoError);
+    }
+
+    [Theory]
+    [InlineData(CteMensajesWhatsapp.TipoAvisoSerie, "turnix_aviso_turno")]
+    [InlineData(CteMensajesWhatsapp.TipoSerieReprogramada, "turnix_turno_reprogramado")]
+    [InlineData(CteMensajesWhatsapp.TipoCancelado, "turnix_turno_cancelado")]
+    [InlineData(CteMensajesWhatsapp.TipoSerieTerminada, "turnix_turno_fijo_terminado")]
+    [InlineData(CteMensajesWhatsapp.TipoAvisoProfesional, "turnix_aviso_profesional")]
+    public void Cada_tipo_que_inicia_conversacion_tiene_plantilla(string tipo, string plantilla)
+        => Assert.Equal(plantilla, CtePlantillasMeta.Para(tipo, turnoConfirmado: false)?.Nombre);
 }

@@ -66,5 +66,8 @@ public class TenantRepositoryFake : ITenantRepository
         => Task.FromResult(_tenants.Where(t => tenantIds.Contains(t.Id)).Select(Info).ToList());
 
     private static TenantWhatsappInfo Info(Tenant t)
-        => new(t.Id, t.Nombre, t.Estado, t.WhatsappTelefonoId, t.TerminosVersionAceptada);
+        => new(t.Id, t.Nombre, t.Estado, t.WhatsappTelefonoId, t.TerminosVersionAceptada, t.WhatsappOficialPhoneNumberId);
+
+    public Task<int?> IdPorWhatsappOficialAsync(string phoneNumberId, CancellationToken cancellationToken = default)
+        => Task.FromResult(_tenants.Where(t => t.WhatsappOficialPhoneNumberId == phoneNumberId).Select(t => (int?)t.Id).FirstOrDefault());
 }

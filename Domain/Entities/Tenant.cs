@@ -47,6 +47,15 @@ public class Tenant
     /// <summary>Id del último aviso de sesión aplicado: uno con id menor llegó tarde y se ignora.</summary>
     public long? WhatsappUltimoAvisoId { get; set; }
 
+    /// <summary>phone_number_id de Meta si la cuenta conectó WhatsApp por la API oficial (Wabix Oficial).
+    /// Con valor, los avisos salen por el canal oficial y no por el gateway; null = canal del gateway.</summary>
+    public string? WhatsappOficialPhoneNumberId { get; set; }
+
+    /// <summary>Número conectado por la API oficial, como lo muestra Meta.</summary>
+    public string? WhatsappOficialNumero { get; set; }
+
+    public DateTime? WhatsappOficialConectadoEn { get; set; }
+
     /// <summary>Versión de los términos de uso que aceptó la cuenta. Null = todavía no aceptó.
     /// Si no coincide con <c>CteTerminos.VersionVigente</c>, la API pide aceptarlos de nuevo.</summary>
     public string? TerminosVersionAceptada { get; set; }

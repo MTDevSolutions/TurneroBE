@@ -22,7 +22,7 @@ Backend del SaaS multi-tenant de turnos para profesionales de la salud independi
   o No (cancela, se libera el horario y se avisa al profesional en su celular personal).
 - Cada profesional tiene un número de WhatsApp propio, vinculado por QR en el gateway.
 - Canal no oficial (Baileys): la cuenta acepta términos de uso explícitos antes de operar.
-- Fuera del MVP: reservar o reprogramar por chat, historia clínica, API oficial de Meta.
+- Fuera del MVP: reservar o reprogramar por chat, historia clínica. La API oficial de Meta es opcional por cuenta (§6).
 
 **Dos planos de acceso** (igual que BaseTenant):
 
@@ -153,6 +153,14 @@ Backend del SaaS multi-tenant de turnos para profesionales de la salud independi
   (`AvisoSesionWhatsappService`): se guardan en `Tenant.WhatsappEstadoSesion/EstadoDesde/UltimoAvisoId` (un aviso
   con id menor se ignora; cambiar de teléfono los resetea). `GET /api/whatsapp/alerta` dice si mostrar el cartel
   (lee la base, no al bot). Por decisión del producto no se manda WhatsApp a la profesional: saldría del número caído.
+- **Canal oficial (API de Meta), opcional por cuenta:** Wabix Oficial (`WhatsappOficial`: `BaseUrl`, `ApiKey`,
+  `WebhookSecret`). Con `Tenant.WhatsappOficialPhoneNumberId` la cuenta opera por la API oficial y nada sale por el
+  gateway (sin ese valor, todo sigue igual). La titular pide el link de alta (`POST /api/whatsapp/oficial/conectar`,
+  `GET|DELETE /api/whatsapp/oficial`); Wabix Oficial avisa en `POST /api/webhooks/whatsapp-oficial` (firma
+  `X-Signature` = HMAC-SHA256 del body): `account_connected` guarda el número y crea las plantillas, `message` entra al
+  mismo Sí/No (`ProcesarOficialAsync`, dedup por wamid en `MensajeEntrante.MetaMensajeId`). Lo que inicia
+  conversación sale con plantilla de Meta (`CtePlantillasMeta`, texto fijo, botones con payload SI/NO): en modo
+  oficial los textos editables no aplican a esos mensajes. Las respuestas automáticas salen como texto (ventana de 24 h).
 - Webhook y workers corren sin tenant en el request: usan `IgnoreQueryFilters()` con `TenantId` explícito.
 - Teléfonos se guardan normalizados para Argentina con `TelefonoWhatsappHelper` (549 + área + número).
 - Horarios de los textos en hora de Argentina (`HoraArgentina`).

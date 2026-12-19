@@ -32,6 +32,13 @@ public partial class TurneroContext
             entity.HasIndex(e => e.WhatsappTelefonoId).IsUnique()
                 .HasFilter("\"WhatsappTelefonoId\" IS NOT NULL")
                 .HasDatabaseName(CteIndices.TenantWhatsappTelefono);
+
+            // Lo mismo con el número de la API oficial.
+            entity.Property(e => e.WhatsappOficialPhoneNumberId).HasMaxLength(50);
+            entity.Property(e => e.WhatsappOficialNumero).HasMaxLength(30);
+            entity.HasIndex(e => e.WhatsappOficialPhoneNumberId).IsUnique()
+                .HasFilter("\"WhatsappOficialPhoneNumberId\" IS NOT NULL")
+                .HasDatabaseName(CteIndices.TenantWhatsappOficial);
         });
 
         modelBuilder.Entity<PagoSuscripcion>(entity =>

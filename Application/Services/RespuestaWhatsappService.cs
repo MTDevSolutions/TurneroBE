@@ -68,29 +68,50 @@ public class RespuestaWhatsappService(
         if (await entrantes.ExisteAsync(mensaje.Id, cancellationToken))
             return; // reintento del gateway: ya se procesó
 
-        // El gateway puede mandar null explícito (por ejemplo, un audio sin texto).
-        var crudo = mensaje.Numero ?? string.Empty;
-        var texto = mensaje.Texto ?? string.Empty;
+        var entrante = new MensajeEntrante { GatewayMensajeId = mensaje.Id };
+        await RegistrarYAplicarAsync(entrante, tenantId, tenant.Nombre, mensaje.Numero, mensaje.Texto, mensaje.RecibidoEn,
+            CteIndices.MensajeEntranteGateway, cancellationToken);
+    }
+
+    public async Task ProcesarOficialAsync(int tenantId, string metaMensajeId, string? numero, string? texto,
+        DateTime recibidoEn, CancellationToken cancellationToken = default)
+    {
+        var tenant = await tenants.WhatsappInfoAsync(tenantId, cancellationToken);
+        if (tenant is null || tenant.Estado != CteEstadosTenant.Activo || !tenant.UsaOficial)
+        {
+            logger.LogWarning("Mensaje oficial {Id} para la cuenta {TenantId}, que no existe, no está activa o no usa la API oficial.", metaMensajeId, tenantId);
+            return;
+        }
+
+        if (await entrantes.ExisteMetaAsync(metaMensajeId, cancellationToken))
+            return; // Meta reintenta: ya se procesó
+
+        var entrante = new MensajeEntrante { MetaMensajeId = metaMensajeId };
+        await RegistrarYAplicarAsync(entrante, tenantId, tenant.Nombre, numero, texto, recibidoEn,
+            CteIndices.MensajeEntranteMeta, cancellationToken);
+    }
+
+    private async Task RegistrarYAplicarAsync(MensajeEntrante entrante, int tenantId, string profesional,
+        string? crudo, string? texto, DateTime recibidoEn, string indiceUnico, CancellationToken cancellationToken)
+    {
+        // Puede venir null explícito (por ejemplo, un audio sin texto).
+        crudo ??= string.Empty;
+        texto ??= string.Empty;
 
         var ahora = reloj.GetUtcNow().UtcDateTime;
         var numero = TelefonoWhatsappHelper.Normalizar(crudo)
             ?? new string(crudo.Where(char.IsAsciiDigit).ToArray());
 
-        var entrante = new MensajeEntrante
-        {
-            TenantId = tenantId,
-            GatewayMensajeId = mensaje.Id,
-            Numero = numero.Length > 20 ? numero[..20] : numero,
-            Texto = texto.Length > MaxLargoTexto ? texto[..MaxLargoTexto] : texto,
-            RecibidoEn = mensaje.RecibidoEn == default ? ahora : DateTime.SpecifyKind(mensaje.RecibidoEn, DateTimeKind.Utc),
-            ProcesadoEn = ahora,
-        };
+        entrante.TenantId = tenantId;
+        entrante.Numero = numero.Length > 20 ? numero[..20] : numero;
+        entrante.Texto = texto.Length > MaxLargoTexto ? texto[..MaxLargoTexto] : texto;
+        entrante.RecibidoEn = recibidoEn == default ? ahora : DateTime.SpecifyKind(recibidoEn, DateTimeKind.Utc);
+        entrante.ProcesadoEn = ahora;
         entrantes.Agregar(entrante);
 
-        entrante.Resultado = await AplicarAsync(entrante, tenantId, tenant.Nombre, numero, ahora, cancellationToken);
+        entrante.Resultado = await AplicarAsync(entrante, tenantId, profesional, numero, ahora, cancellationToken);
 
-        await uow.GuardarTraduciendoDuplicadoAsync(CteIndices.MensajeEntranteGateway,
-            "Ese mensaje ya se procesó.", cancellationToken);
+        await uow.GuardarTraduciendoDuplicadoAsync(indiceUnico, "Ese mensaje ya se procesó.", cancellationToken);
     }
 
     private async Task<string> AplicarAsync(MensajeEntrante entrante, int tenantId, string profesional, string numero, DateTime ahora, CancellationToken ct)

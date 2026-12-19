@@ -47,7 +47,9 @@ public class WhatsappConexionService(
 
         // Sin teléfono no hay nada caído (la pantalla de configuración ya dice "sin configurar"), y
         // sin aviso todavía no se sabe: en los dos casos no se muestra nada.
+        // Con la API oficial no hay sesión que se caiga ni QR que escanear.
         if (tenant?.WhatsappTelefonoId is null
+            || tenant.WhatsappOficialPhoneNumberId is not null
             || tenant.WhatsappEstadoSesion is null
             || tenant.WhatsappEstadoSesion == CteSesionWhatsapp.Conectado)
             return new WhatsappAlertaDto { Mostrar = false };
