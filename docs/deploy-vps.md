@@ -322,6 +322,27 @@ curl -s -X PUT https://wabix-gateway.mtdevapp.com/api/admin/empresas/3/avisos \
 En menos de un minuto llega el primer aviso de cada número (sincroniza el estado actual). Para verlo:
 `docker exec turnix_db psql -U postgres -d turnix -c 'select "Id","WhatsappEstadoSesion","WhatsappEstadoDesde" from "Tenants"'`.
 
+### 10.7 WhatsApp oficial (API de Meta, opcional por cuenta)
+
+Las cuentas pueden conectar su número por la API oficial de Meta en vez del gateway. Corre aparte en
+[wabix-oficial](https://github.com/MTDevSolutions/wabix-oficial) (`wa.mtdevapp.com`, `127.0.0.1:5008`), que
+no toca al gateway con Baileys.
+
+1. En wabix-oficial: `docker compose exec wabix-oficial node scripts/create-tenant.js "Turnix" https://turnix-api.mtdevapp.com/api/webhooks/whatsapp-oficial`
+   (da la API key y el secreto).
+2. En el `.env` de Turnix:
+   ```
+   WHATSAPP_OFICIAL_URL=https://wa.mtdevapp.com
+   WHATSAPP_OFICIAL_API_KEY=wtp_...
+   WHATSAPP_OFICIAL_WEBHOOK_SECRET=...
+   ```
+   y recrear Turnix como en 10.3.
+3. La profesional (titular) va a Configuración → Tu WhatsApp → **Conectar WhatsApp** y hace el alta de Meta.
+   Al terminar, Wabix Oficial avisa (`account_connected`), Turnix guarda el número y crea las plantillas
+   (`CtePlantillasMeta`) en su cuenta de WhatsApp. Hasta que Meta las aprueba (minutos u horas), los avisos
+   fallan y se reintentan.
+4. Desde ahí sus avisos salen por la API oficial; si desconecta, vuelve al gateway (si tiene teléfono).
+
 ## 11. Backups
 
 El backup diario cifrado del VPS (`CellFixBE/scripts/backup-db.sh`, cron) detecta solo todos los contenedores

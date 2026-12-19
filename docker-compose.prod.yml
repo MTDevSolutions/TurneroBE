@@ -48,6 +48,12 @@ services:
       - WhatsappGateway__ApiKey=${WHATSAPP_GATEWAY_API_KEY:-}
       # Secreto que el gateway manda en X-Webhook-Secret al entregar las respuestas. Vacio = 401 a todo.
       - WhatsappGateway__WebhookSecret=${WHATSAPP_WEBHOOK_SECRET:-}
+      # WhatsApp oficial (API de Meta) por Wabix Oficial (https://wa.mtdevapp.com). Sin URL o sin API key,
+      # el canal oficial queda apagado y todas las cuentas siguen con el gateway.
+      - WhatsappOficial__BaseUrl=${WHATSAPP_OFICIAL_URL:-}
+      - WhatsappOficial__ApiKey=${WHATSAPP_OFICIAL_API_KEY:-}
+      # Secreto con el que Wabix Oficial firma los eventos (X-Signature). Vacio = 401 a todo.
+      - WhatsappOficial__WebhookSecret=${WHATSAPP_OFICIAL_WEBHOOK_SECRET:-}
     networks:
       - default
       # Red del gateway (mismo VPS): el turnero lo llama por http://gateway:8080 y el gateway le entrega

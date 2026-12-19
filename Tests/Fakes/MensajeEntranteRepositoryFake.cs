@@ -10,6 +10,9 @@ public class MensajeEntranteRepositoryFake : IMensajeEntranteRepository
     public Task<bool> ExisteAsync(long gatewayMensajeId, CancellationToken cancellationToken = default)
         => Task.FromResult(Mensajes.Any(m => m.GatewayMensajeId == gatewayMensajeId));
 
+    public Task<bool> ExisteMetaAsync(string metaMensajeId, CancellationToken cancellationToken = default)
+        => Task.FromResult(Mensajes.Any(m => m.MetaMensajeId == metaMensajeId));
+
     public void Agregar(MensajeEntrante mensaje)
     {
         mensaje.Id = Mensajes.Count + 1;

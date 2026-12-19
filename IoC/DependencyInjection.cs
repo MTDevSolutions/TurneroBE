@@ -83,6 +83,12 @@ public static class DependencyInjection
         services.AddHttpClient<IWhatsappGateway, WhatsappGatewayClient>()
             .ConfigureHttpClient((sp, client) => client.Timeout = TimeSpan.FromSeconds(
                 Math.Max(1, sp.GetRequiredService<IOptions<WhatsappGatewaySettings>>().Value.TimeoutSegundos)));
+        // WhatsApp por la API oficial de Meta (Wabix Oficial): sección "WhatsappOficial". Sin config, apagado.
+        services.AddOptions<WhatsappOficialSettings>().BindConfiguration(WhatsappOficialSettings.Seccion);
+        services.AddHttpClient<IWhatsappOficial, WhatsappOficialClient>()
+            .ConfigureHttpClient((sp, client) => client.Timeout = TimeSpan.FromSeconds(
+                Math.Max(1, sp.GetRequiredService<IOptions<WhatsappOficialSettings>>().Value.TimeoutSegundos)));
+        services.AddScoped<IWhatsappOficialService, WhatsappOficialService>();
         services.AddScoped<IMensajeWhatsappRepository, MensajeWhatsappRepository>();
         services.AddScoped<IMensajeEntranteRepository, MensajeEntranteRepository>();
         services.AddScoped<IRespuestaWhatsappRepository, RespuestaWhatsappRepository>();

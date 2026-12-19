@@ -48,8 +48,14 @@ public partial class TurneroContext
             entity.HasOne<Turno>().WithMany().HasForeignKey(e => e.TurnoId)
                 .OnDelete(DeleteBehavior.SetNull).HasConstraintName("FK_MensajesEntrantes_Turnos");
 
+            entity.Property(e => e.MetaMensajeId).HasMaxLength(100);
+
             entity.HasIndex(e => e.GatewayMensajeId).IsUnique()
+                .HasFilter("\"GatewayMensajeId\" IS NOT NULL")
                 .HasDatabaseName(CteIndices.MensajeEntranteGateway);
+            entity.HasIndex(e => e.MetaMensajeId).IsUnique()
+                .HasFilter("\"MetaMensajeId\" IS NOT NULL")
+                .HasDatabaseName(CteIndices.MensajeEntranteMeta);
             entity.HasIndex(e => new { e.TenantId, e.TurnoId })
                 .HasDatabaseName("IX_MensajesEntrantes_TenantId_TurnoId");
         });

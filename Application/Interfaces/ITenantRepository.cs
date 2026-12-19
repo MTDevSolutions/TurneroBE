@@ -40,4 +40,7 @@ public interface ITenantRepository
 
     /// <summary>Lo mismo para varias cuentas (lo usan los workers).</summary>
     Task<List<TenantWhatsappInfo>> WhatsappInfoAsync(IReadOnlyCollection<int> tenantIds, CancellationToken cancellationToken = default);
+
+    /// <summary>Cuenta dueña de un número de la API oficial (phone_number_id de Meta). Null si ninguna.</summary>
+    Task<int?> IdPorWhatsappOficialAsync(string phoneNumberId, CancellationToken cancellationToken = default);
 }

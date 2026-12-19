@@ -53,8 +53,10 @@ public class MensajeWhatsappRepository(TurneroContext context) : IMensajeWhatsap
             return [];
 
         // Con el turno y su paciente: el worker revisa que el mensaje siga siendo cierto antes de mandarlo.
+        // La sucursal la usan las plantillas del canal oficial (variable "lugar").
         return await context.MensajesWhatsapp.IgnoreQueryFilters()
             .Include(m => m.Turno).ThenInclude(t => t!.Paciente)
+            .Include(m => m.Turno).ThenInclude(t => t!.Sucursal)
             .Where(m => ids.Contains(m.Id))
             .OrderBy(m => m.Id)
             .ToListAsync(cancellationToken);
