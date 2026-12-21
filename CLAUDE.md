@@ -75,7 +75,7 @@ Backend del SaaS multi-tenant de turnos para profesionales de la salud independi
   igual en CellFixBE y BaseTenant): `GET /api/plataforma/info` (producto, planes `CtePlanes`, días de gracia,
   campos del alta y la edición), `GET|POST /api/tenants` (filtros `estado`, `situacionPago`, `buscar`),
   `GET|PUT /api/tenants/{id}`, `POST .../suspender` (motivo opcional) y `.../reactivar` (409 con la gracia
-  vencida), `GET|POST .../pagos`, `POST .../usuarios/{usuarioId}/clave`, `PUT .../whatsapp`.
+  vencida), `GET|POST .../pagos`, `POST .../usuarios/{usuarioId}/clave`, `PUT .../usuarios/{usuarioId}/email`, `PUT .../whatsapp`.
   Un cobro corre `FechaProximoPago` al día siguiente del período y `FechaFinGracia` `CtePlataforma.DiasGracia`
   después; `SuspensionPorFaltaDePagoWorker` (cada hora) suspende las activas con la gracia vencida
   (`SuspensionAutomatica = true`), y el próximo cobro que cubra hoy las reactiva. Una suspensión a mano solo

@@ -22,6 +22,9 @@ public interface ITenantAdminService
     /// <summary>Le pone una clave nueva a un usuario de la cuenta (ej. el profesional se la olvidó).</summary>
     Task ResetearClaveAsync(int id, int usuarioId, string nuevaPassword, CancellationToken cancellationToken = default);
 
+    /// <summary>Cambia el email con el que entra un usuario del tenant (único global). 409 si ya lo usa otro.</summary>
+    Task<TenantUsuarioDto> CambiarEmailUsuarioAsync(int id, int usuarioId, string nuevoEmail, CancellationToken cancellationToken = default);
+
     /// <summary>Vincula la cuenta a un teléfono de Wabix Gateway (null = desvincular). Valida que exista.</summary>
     Task<TenantDto> VincularWhatsappAsync(int id, int? telefonoId, CancellationToken cancellationToken = default);
 }
