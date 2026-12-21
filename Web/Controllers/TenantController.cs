@@ -77,6 +77,15 @@ public class TenantController(ITenantAdminService tenantAdminService) : Controll
         return Ok(BaseResponse<string>.Ok("ok", "Clave actualizada.", true));
     }
 
+    [HttpPut("{id:int}/usuarios/{usuarioId:int}/email")]
+    [SwaggerOperation(Summary = "Cambiar email de un usuario",
+        Description = "Cambia el email con el que entra el usuario (único global; la clave no cambia). 404 si el usuario no es de ese tenant, 409 si otro ya usa ese email.")]
+    public async Task<ActionResult<BaseResponse<TenantUsuarioDto>>> CambiarEmailUsuario(int id, int usuarioId, [FromBody] CambiarEmailUsuarioDto dto, CancellationToken cancellationToken)
+    {
+        var usuario = await tenantAdminService.CambiarEmailUsuarioAsync(id, usuarioId, dto.Email, cancellationToken);
+        return Ok(BaseResponse<TenantUsuarioDto>.Ok(usuario, "Email actualizado.", true));
+    }
+
     [HttpPut("{id:int}/whatsapp")]
     [SwaggerOperation(Summary = "Vincular WhatsApp",
         Description = "Vincula la cuenta a un teléfono de Wabix Gateway (null = desvincular). En el gateway, la Etiqueta del teléfono tiene que ser el id de la cuenta. 404 si el teléfono no existe, 409 si ya es de otra cuenta.")]
