@@ -58,6 +58,8 @@ public static class DependencyInjection
         services.AddScoped<IPacienteService, PacienteService>();
         services.AddScoped<ITurnoRepository, TurnoRepository>();
         services.AddScoped<ITurnoService, TurnoService>();
+        services.AddScoped<IHistorialTurnoRepository, HistorialTurnoRepository>();
+        services.AddScoped<RegistroHistorialTurno>();
         services.AddScoped<ISerieTurnoRepository, SerieTurnoRepository>();
         services.AddScoped<ISerieTurnoService, SerieTurnoService>();
         services.AddScoped<GeneradorSerieTurno>();

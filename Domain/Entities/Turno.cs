@@ -32,6 +32,9 @@ public class Turno : ITenantEntity
 
     public DateTime FechaAlta { get; set; }
 
+    /// <summary>Quién de la cuenta lo agendó. Null si lo creó el sistema (turnos fijos) o es anterior al historial.</summary>
+    public int? CreadoPorUsuarioId { get; set; }
+
     /// <summary>Cuándo se encoló el recordatorio (o el aviso, si ya caía dentro de la ventana del
     /// recordatorio). Null = falta mandarlo. Mover el turno lo vuelve a null.</summary>
     public DateTime? RecordatorioEncoladoEn { get; set; }

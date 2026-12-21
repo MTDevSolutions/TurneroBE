@@ -67,7 +67,7 @@ Backend del SaaS multi-tenant de turnos para profesionales de la salud independi
 - Entidades de dominio: implementan `ITenantEntity` → global query filter por `TenantId` y
   autocompletado en los inserts. Hoy: `Sucursal` (= consultorio), `Usuario`, `Configuracion`,
   `Paciente`, `Turno`, `MensajeWhatsapp`, `MensajeEntrante`, `PlantillaMensaje`, `NotaConsulta`,
-  `NotaConsultaVersion`.
+  `NotaConsultaVersion`, `HistorialTurno`.
 - JWT de la cuenta lleva `tenant_id` + `rol`; el del superadmin no lleva `tenant_id`
   (`tipo_acceso=plataforma`). Policies `Tenant` y `Superadmin`.
 - `TenantSuspendidoMiddleware` → 403 `TENANT_SUSPENDIDO`.
@@ -93,6 +93,13 @@ Backend del SaaS multi-tenant de turnos para profesionales de la salud independi
 - Dos turnos vivos (no cancelados) no se superponen: chequeo en `TurnoService` + exclusion
   constraint `EX_Turnos_SinSolapamiento` (btree_gist, rango `[Inicio, Fin)`), que el UnitOfWork
   traduce a 409. Mover un turno de horario (cambiar el inicio) lo vuelve a `pendiente`; estirarlo no.
+
+- **Historial del turno** (`HistorialTurno`, TUR-4): cada alta, movimiento, cambio de estado, edición (paciente,
+  consultorio, notas) o cancelación deja una fila con `Origen` (`usuario` | `paciente` | `sistema`, `CteHistorialTurno`),
+  `UsuarioId` si fue una persona y un `Detalle` legible. **Todo pasa por `RegistroHistorialTurno`** (TurnoService,
+  SerieTurnoService, ProcesadorSeriesTurno y RespuestaWhatsappService, gateway u oficial); si se suma otro lugar que
+  cambie turnos, tiene que anotar ahí. El TenantId va explícito (webhook y workers no tienen cuenta). Solo se agregan
+  filas. `Turno.CreadoPorUsuarioId` (null = sistema o turno anterior al historial). `GET /api/turnos/{id}/historial`.
 
 - **Turnos fijos** (`SerieTurno`, `SerieTurnoService`): mismo paciente, día y hora cada 1 o 2 semanas, sin fin,
   hasta una fecha o N sesiones (tope un año). Cada repetición es un `Turno` común con `SerieTurnoId` + `SerieIndice`

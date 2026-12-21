@@ -59,6 +59,12 @@ public class TurnoController(ITurnoService turnoService, ISerieTurnoService seri
     public async Task<ActionResult<BaseResponse<List<MensajeWhatsappDto>>>> Mensajes(int id, CancellationToken cancellationToken)
         => Ok(BaseResponse<List<MensajeWhatsappDto>>.Ok(await historialService.ListarPorTurnoAsync(id, cancellationToken)));
 
+    [HttpGet("{id:int}/historial")]
+    [SwaggerOperation(Summary = "Historial del turno",
+        Description = "Quién lo creó, movió, cambió de estado o canceló (una persona de la cuenta, el paciente por WhatsApp o el sistema), del más nuevo al más viejo. Los turnos anteriores al historial vienen vacíos.")]
+    public async Task<ActionResult<BaseResponse<List<HistorialTurnoDto>>>> Historial(int id, CancellationToken cancellationToken)
+        => Ok(BaseResponse<List<HistorialTurnoDto>>.Ok(await turnoService.HistorialAsync(id, cancellationToken)));
+
     [HttpPost("serie")]
     [SwaggerOperation(Summary = "Dar turno fijo",
         Description = "Mismo paciente, día y hora cada 1 o 2 semanas. Sin fin (se generan 8 semanas y se van sumando), hasta una fecha o una cantidad de sesiones. El primer turno es obligatorio (409 si se superpone); las demás fechas que se superponen se saltean y vuelven en FechasSuperpuestas. Al paciente le llega un solo aviso.")]

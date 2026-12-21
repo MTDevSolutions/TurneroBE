@@ -20,6 +20,8 @@ public class TurnoService(
     IConfiguracionRepository configuracion,
     IAvisoTurnoService avisos,
     INotaConsultaRepository notas,
+    IHistorialTurnoRepository historial,
+    RegistroHistorialTurno registro,
     IUnitOfWork uow,
     TimeProvider reloj) : ITurnoService
 {
@@ -51,11 +53,13 @@ public class TurnoService(
         var turno = new Turno
         {
             Estado = CteEstadosTurno.Pendiente,
-            FechaAlta = reloj.GetUtcNow().UtcDateTime
+            FechaAlta = reloj.GetUtcNow().UtcDateTime,
+            CreadoPorUsuarioId = registro.UsuarioActual
         };
 
         await AplicarAsync(turno, dto, cancellationToken);
         turnos.Agregar(turno);
+        registro.Creado(turno, CteHistorialTurno.OrigenUsuario);
         await avisos.EncolarAsync(turno, CteMensajesWhatsapp.TipoAviso, cancellationToken);
 
         await uow.GuardarTraduciendoDuplicadoAsync(CteIndices.TurnoSinSolapamiento, MensajeSolapamiento, cancellationToken);
@@ -69,7 +73,14 @@ public class TurnoService(
             throw AppException.Conflicto($"Un turno {turno.Estado} no se puede modificar.");
 
         var inicioAnterior = turno.Inicio;
+        var finAnterior = turno.Fin;
         var pacienteAnterior = turno.PacienteId;
+        var pacienteNombreAnterior = NombrePaciente(turno);
+        var sucursalAnterior = turno.Sucursal?.Nombre;
+        var sucursalIdAnterior = turno.SucursalId;
+        var notasAnteriores = turno.Notas;
+        var estadoAnterior = turno.Estado;
+        var eraDeSerie = turno.SerieTurnoId is not null;
         await AplicarAsync(turno, dto, cancellationToken);
 
         // "Solo este": un turno fijo que se mueve de horario (o pasa a otro paciente) sale de la serie,
@@ -99,6 +110,24 @@ public class TurnoService(
             await avisos.EncolarAsync(turno, CteMensajesWhatsapp.TipoReprogramado, cancellationToken);
         }
 
+        // Historial: el cambio de horario por un lado y el resto (paciente, consultorio, notas) en una fila.
+        var extras = new List<string>();
+        if (turno.Estado != estadoAnterior) extras.Add($"vuelve a {RegistroHistorialTurno.Nombre(turno.Estado)}");
+        if (eraDeSerie && turno.SerieTurnoId is null) extras.Add("sale del turno fijo");
+        var extra = extras.Count > 0 ? string.Join(" · ", extras) : null;
+
+        var cambios = new List<string>();
+        if (turno.PacienteId != pacienteAnterior) cambios.Add($"paciente: {pacienteNombreAnterior} → {NombrePaciente(turno)}");
+        if (turno.SucursalId != sucursalIdAnterior) cambios.Add($"consultorio: {sucursalAnterior} → {turno.Sucursal.Nombre}");
+        if (turno.Notas != notasAnteriores) cambios.Add("cambió las notas del turno");
+
+        var horarioCambio = turno.Inicio != inicioAnterior || turno.Fin != finAnterior;
+        if (horarioCambio)
+            registro.Movido(turno, inicioAnterior, finAnterior, CteHistorialTurno.OrigenUsuario, extra);
+        if (cambios.Count > 0)
+            registro.Editado(turno, horarioCambio || extra is null ? string.Join(" · ", cambios) : $"{string.Join(" · ", cambios)} · {extra}",
+                CteHistorialTurno.OrigenUsuario);
+
         await uow.GuardarTraduciendoDuplicadoAsync(CteIndices.TurnoSinSolapamiento, MensajeSolapamiento, cancellationToken);
         return Mapear(turno);
     }
@@ -119,6 +148,7 @@ public class TurnoService(
         if (MaquinaEstadosTurno.RequiereTurnoEmpezado(hacia) && turno.Inicio > reloj.GetUtcNow().UtcDateTime)
             throw AppException.Conflicto($"Un turno que todavía no empezó no puede marcarse como {hacia}.");
 
+        var estadoAnterior = turno.Estado;
         turno.Estado = hacia;
         if (hacia == CteEstadosTurno.Cancelado)
         {
@@ -126,10 +156,28 @@ public class TurnoService(
             turno.MotivoCancelacion = string.IsNullOrWhiteSpace(dto.Motivo) ? null : dto.Motivo.Trim();
             await avisos.EncolarAsync(turno, CteMensajesWhatsapp.TipoCancelado, cancellationToken);
         }
+        registro.Estado(turno, estadoAnterior, CteHistorialTurno.OrigenUsuario);
 
         await uow.GuardarAsync(cancellationToken);
         return await MapearConNotasAsync(turno, cancellationToken);
     }
+
+    public async Task<List<HistorialTurnoDto>> HistorialAsync(int id, CancellationToken cancellationToken = default)
+    {
+        await ObtenerEntidadAsync(id, cancellationToken); // 404 si no es de la cuenta
+        var filas = await historial.ListarPorTurnoAsync(id, cancellationToken);
+        return filas.Select(h => new HistorialTurnoDto
+        {
+            Id = h.Id,
+            Fecha = new DateTimeOffset(DateTime.SpecifyKind(h.Fecha, DateTimeKind.Utc)),
+            Origen = h.Origen,
+            Accion = h.Accion,
+            Detalle = h.Detalle,
+            UsuarioNombre = h.Usuario?.Nombre
+        }).ToList();
+    }
+
+    private static string NombrePaciente(Turno t) => t.Paciente is null ? $"#{t.PacienteId}" : $"{t.Paciente.Nombre} {t.Paciente.Apellido}";
 
     // Solo un turno atendido puede tener notas; igual se cuentan siempre para no depender de eso.
     private async Task<TurnoDto> MapearConNotasAsync(Turno turno, CancellationToken cancellationToken)
