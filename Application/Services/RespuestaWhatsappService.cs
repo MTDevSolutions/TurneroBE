@@ -155,7 +155,8 @@ public class RespuestaWhatsappService(
                 Responder(tenantId, turno, CteMensajesWhatsapp.TipoCancelacionRecibida, turno.Paciente.Celular,
                     Texto(CtePlantillasMensaje.CancelacionRecibida), ahora);
 
-                foreach (var celular in await respuestas.CelularesAdminsAsync(tenantId, ct))
+                // A la profesional y a las secretarias que lo tienen activado (TUR-5).
+                foreach (var celular in await respuestas.CelularesParaAvisosAsync(tenantId, ct))
                     Responder(tenantId, turno, CteMensajesWhatsapp.TipoAvisoProfesional, celular,
                         Texto(CtePlantillasMensaje.AvisoProfesional), ahora);
                 return CteRespuestasWhatsapp.Cancelo;

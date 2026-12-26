@@ -65,9 +65,12 @@ public static class CtePlantillasMeta
         "Hola {{1}}, te avisamos que tu turno fijo con {{2}} se dio de baja a partir del {{3}}. Para coordinar otro, comunicate con el consultorio.",
         [Variable.Paciente, Variable.Profesional, Variable.Fecha], []);
 
-    public static readonly Definicion AvisoProfesional = new("turnix_aviso_profesional",
-        "Aviso de Turnix: {{1}} canceló por WhatsApp su turno del {{2}} a las {{3}}. El horario quedó libre en tu agenda.",
-        [Variable.PacienteCompleto, Variable.Fecha, Variable.Hora], []);
+    // v2 (TUR-5): nombra a la profesional, porque el aviso también le llega a la secretaria, que puede trabajar
+    // con varias. Las plantillas de Meta no se editan: es una nueva. Las cuentas conectadas antes la crean con
+    // POST /api/whatsapp/oficial/plantillas.
+    public static readonly Definicion AvisoProfesional = new("turnix_aviso_profesional_v2",
+        "Aviso de Turnix para {{1}}: {{2}} canceló por WhatsApp su turno del {{3}} a las {{4}}. El horario quedó libre en la agenda.",
+        [Variable.Profesional, Variable.PacienteCompleto, Variable.Fecha, Variable.Hora], []);
 
     public static readonly IReadOnlyList<Definicion> Todas =
         [AvisoTurno, TurnoReprogramado, Recordatorio, RecordatorioConfirmado, TurnoCancelado, TurnoFijoTerminado, AvisoProfesional];

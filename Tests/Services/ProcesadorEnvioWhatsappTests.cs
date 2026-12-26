@@ -348,7 +348,7 @@ public class ProcesadorEnvioWhatsappTests
     [InlineData(CteMensajesWhatsapp.TipoSerieReprogramada, "turnix_turno_reprogramado")]
     [InlineData(CteMensajesWhatsapp.TipoCancelado, "turnix_turno_cancelado")]
     [InlineData(CteMensajesWhatsapp.TipoSerieTerminada, "turnix_turno_fijo_terminado")]
-    [InlineData(CteMensajesWhatsapp.TipoAvisoProfesional, "turnix_aviso_profesional")]
+    [InlineData(CteMensajesWhatsapp.TipoAvisoProfesional, "turnix_aviso_profesional_v2")]
     public void Cada_tipo_que_inicia_conversacion_tiene_plantilla(string tipo, string plantilla)
         => Assert.Equal(plantilla, CtePlantillasMeta.Para(tipo, turnoConfirmado: false)?.Nombre);
 }

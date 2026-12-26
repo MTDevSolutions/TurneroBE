@@ -37,4 +37,15 @@ public class WhatsappOficialController(IWhatsappOficialService oficialService) :
         await oficialService.DesconectarAsync(cancellationToken);
         return Ok(BaseResponse<object>.Ok(null!, "WhatsApp oficial desconectado.", true));
     }
+
+    [Authorize(Policy = CteSeguridad.PolicyAdminCuenta)]
+    [HttpPost("plantillas")]
+    [SwaggerOperation(Summary = "Volver a crear las plantillas de Meta",
+        Description = "Para una cuenta conectada antes de que existiera una plantilla nueva (ej. turnix_aviso_profesional_v2, TUR-5). " +
+                      "Las que ya existen se ignoran. Devuelve cuántas se crearon; Meta todavía tiene que aprobarlas. 409 sin WhatsApp oficial.")]
+    public async Task<ActionResult<BaseResponse<int>>> CrearPlantillas(CancellationToken cancellationToken)
+    {
+        var creadas = await oficialService.CrearPlantillasAsync(cancellationToken);
+        return Ok(BaseResponse<int>.Ok(creadas, $"Plantillas pedidas: {creadas} nuevas. Meta las tiene que aprobar.", true));
+    }
 }

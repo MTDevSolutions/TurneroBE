@@ -43,7 +43,7 @@ public class RespuestaWhatsappServiceTests
             Estado = CteEstadosTurno.Pendiente,
         };
         _datos.Turnos.Add(_turno);
-        _datos.Usuarios.Add(new Usuario { Id = 1, TenantId = 1, Rol = CteRoles.Admin, Activo = true, Celular = "5491199998888", Acceso = new Acceso { Nombre = "Laura", Email = "l@x", PasswordHash = "x" } });
+        _datos.Usuarios.Add(new Usuario { Id = 1, TenantId = 1, Rol = CteRoles.Admin, Activo = true, AceptadoEn = Ahora.UtcDateTime, Celular = "5491199998888", Acceso = new Acceso { Nombre = "Laura", Email = "l@x", PasswordHash = "x" } });
     }
 
     private readonly HistorialTurnoRepositoryFake _historial = new();
@@ -90,6 +90,45 @@ public class RespuestaWhatsappServiceTests
             [(CteMensajesWhatsapp.TipoCancelacionRecibida, Celular), (CteMensajesWhatsapp.TipoAvisoProfesional, "5491199998888")],
             _salientes.Mensajes.Select(m => (m.Tipo, m.Destino)).ToArray());
         Assert.Contains("Ana Ruiz canceló", _salientes.Mensajes[1].Texto);
+        Assert.Contains("Lic. Uno", _salientes.Mensajes[1].Texto); // TUR-5: nombra a la profesional
+    }
+
+    private void Persona(int id, string? celular, string rol = CteRoles.Secretaria, bool activo = true, bool aceptada = true,
+        bool recibe = true, int tenantId = 1)
+        => _datos.Usuarios.Add(new Usuario
+        {
+            Id = id, TenantId = tenantId, Rol = rol, Activo = activo, AceptadoEn = aceptada ? Ahora.UtcDateTime : null,
+            RecibeAvisosWhatsapp = recibe, Celular = celular,
+            Acceso = new Acceso { Nombre = $"P{id}", Email = $"p{id}@x", PasswordHash = "x" },
+        });
+
+    [Fact]
+    public async Task El_aviso_de_cancelacion_tambien_le_llega_a_las_secretarias_que_lo_reciben()
+    {
+        Persona(2, "5491111110002");                      // secretaria con avisos: sí
+        Persona(3, "5491111110003", recibe: false);       // no quiere avisos
+        Persona(4, "5491111110004", activo: false);       // desactivada
+        Persona(5, "5491111110005", aceptada: false);     // invitación pendiente
+        Persona(6, null);                                 // sin celular
+        Persona(7, "5491199998888");                      // mismo celular que la titular: un solo aviso
+        Persona(8, "5491111110008", tenantId: 2);         // de otra cuenta
+
+        await Servicio().ProcesarAsync(Mensaje("No"));
+
+        var avisos = _salientes.Mensajes.Where(m => m.Tipo == CteMensajesWhatsapp.TipoAvisoProfesional).Select(m => m.Destino).Order();
+        Assert.Equal(["5491111110002", "5491199998888"], avisos);
+    }
+
+    [Fact]
+    public async Task Si_la_titular_no_quiere_avisos_le_llegan_solo_a_la_secretaria()
+    {
+        _datos.Usuarios.Single(u => u.Id == 1).RecibeAvisosWhatsapp = false;
+        Persona(2, "5491111110002");
+
+        await Servicio().ProcesarAsync(Mensaje("No"));
+
+        Assert.Equal(["5491111110002"],
+            _salientes.Mensajes.Where(m => m.Tipo == CteMensajesWhatsapp.TipoAvisoProfesional).Select(m => m.Destino));
     }
 
     [Fact]

@@ -81,6 +81,7 @@ public static class DependencyInjection
         services.AddScoped<ITenantEstadoService, TenantEstadoService>();
         services.AddScoped<IUsuarioEstadoService, UsuarioEstadoService>();
         services.AddScoped<IEquipoService, EquipoService>();
+        services.AddScoped<IPerfilService, PerfilService>();
         services.AddScoped<ITerminosService, TerminosService>();
 
         // WhatsApp (Wabix Gateway): config desde la sección "WhatsappGateway"; timeout por config.

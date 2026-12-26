@@ -27,6 +27,9 @@ public class Usuario : ITenantEntity
     /// Ahí se le avisa al profesional cuando un paciente cancela.</summary>
     public string? Celular { get; set; }
 
+    /// <summary>Le llega por WhatsApp el aviso de que un paciente canceló (TUR-5). Sin celular no le llega nada.</summary>
+    public bool RecibeAvisosWhatsapp { get; set; } = true;
+
     public Sucursal Sucursal { get; set; } = null!;
     public Acceso Acceso { get; set; } = null!;
 }
