@@ -31,7 +31,8 @@ public class AuthTenantController(
     [HttpPost("login")]
     [SwaggerOperation(Summary = "Login de usuario de la cuenta",
         Description = "Valida credenciales (email único global). Con una sola cuenta emite el JWT de la cuenta (tenant_id y rol). " +
-                      "Con varias responde requiereElegirCuenta, la lista de cuentas (las suspendidas se ven pero no se eligen) " +
+                      "Con varias, o con invitaciones pendientes (TUR-3), responde requiereElegirCuenta, la lista de cuentas " +
+                      "(las suspendidas se ven pero no se eligen), las invitaciones " +
                       "y un token de elegir cuenta de 10 minutos, que solo sirve para POST /api/auth/cuenta.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
@@ -54,13 +55,17 @@ public class AuthTenantController(
             Email = acceso.Email,
             Rol = string.Empty,
             ExpiraEn = expira,
-            ColorPrincipal = resultado.Cuentas[0].ColorPrincipal ?? CteColores.Rosa,
+            ColorPrincipal = resultado.Cuentas.FirstOrDefault()?.ColorPrincipal ?? CteColores.Rosa,
             RequiereElegirCuenta = true,
             Cuentas = resultado.Cuentas.Select(c => Mapear(c, actualTenantId: null)).ToList(),
+            Invitaciones = resultado.Invitaciones.Select(MapearInvitacion).ToList(),
             CantidadCuentas = resultado.Cuentas.Count,
             DebeCambiarClave = acceso.DebeCambiarClave
         };
-        return Ok(BaseResponse<UsuarioLoginResponseDto>.Ok(response, $"Hola {acceso.Nombre}: elegí con qué agenda trabajás.", false));
+        var mensaje = resultado.Invitaciones.Count > 0
+            ? $"Hola {acceso.Nombre}: te sumaron a una agenda."
+            : $"Hola {acceso.Nombre}: elegí con qué agenda trabajás.";
+        return Ok(BaseResponse<UsuarioLoginResponseDto>.Ok(response, mensaje, false));
     }
 
     [Authorize(Policy = CteSeguridad.PolicyAcceso)]
@@ -84,6 +89,33 @@ public class AuthTenantController(
         var (acceso, cuenta) = await autenticacion.ElegirCuentaAsync(accesoId, dto.TenantId, cancellationToken);
         var cantidad = (await autenticacion.CuentasAsync(accesoId, cancellationToken)).Count;
         return Ok(await EntrarAsync(acceso, cuenta, cantidad, cancellationToken));
+    }
+
+    [Authorize(Policy = CteSeguridad.PolicyAcceso)]
+    [HttpGet("invitaciones")]
+    [SwaggerOperation(Summary = "Mis invitaciones", Description = "Cuentas que sumaron a la persona y todavía no aceptó (TUR-3).")]
+    public async Task<ActionResult<BaseResponse<List<InvitacionDto>>>> Invitaciones(CancellationToken cancellationToken)
+    {
+        var invitaciones = await autenticacion.InvitacionesAsync(AccesoId(), cancellationToken);
+        return Ok(BaseResponse<List<InvitacionDto>>.Ok(invitaciones.Select(MapearInvitacion).ToList()));
+    }
+
+    [Authorize(Policy = CteSeguridad.PolicyAcceso)]
+    [HttpPost("invitaciones/{usuarioId:int}/aceptar")]
+    [SwaggerOperation(Summary = "Aceptar invitación", Description = "Desde ahí la cuenta aparece en el selector. 404 si no es una invitación pendiente propia.")]
+    public async Task<ActionResult<BaseResponse<string>>> AceptarInvitacion(int usuarioId, CancellationToken cancellationToken)
+    {
+        await autenticacion.AceptarInvitacionAsync(AccesoId(), usuarioId, cancellationToken);
+        return Ok(BaseResponse<string>.Ok(null, "Invitación aceptada.", true));
+    }
+
+    [Authorize(Policy = CteSeguridad.PolicyAcceso)]
+    [HttpPost("invitaciones/{usuarioId:int}/rechazar")]
+    [SwaggerOperation(Summary = "Rechazar invitación", Description = "La borra. La cuenta puede volver a invitarla.")]
+    public async Task<ActionResult<BaseResponse<string>>> RechazarInvitacion(int usuarioId, CancellationToken cancellationToken)
+    {
+        await autenticacion.RechazarInvitacionAsync(AccesoId(), usuarioId, cancellationToken);
+        return Ok(BaseResponse<string>.Ok(null, "Invitación rechazada.", true));
     }
 
     [Authorize(Policy = CteSeguridad.PolicyAcceso)]
@@ -142,5 +174,14 @@ public class AuthTenantController(
         Suspendida = c.Suspendida,
         ColorPrincipal = c.ColorPrincipal ?? CteColores.Rosa,
         Actual = c.TenantId == actualTenantId
+    };
+
+    private static InvitacionDto MapearInvitacion(CuentaDeAcceso c) => new()
+    {
+        UsuarioId = c.UsuarioId,
+        TenantId = c.TenantId,
+        Nombre = c.TenantNombre,
+        Especialidad = c.Especialidad,
+        ColorPrincipal = c.ColorPrincipal ?? CteColores.Rosa
     };
 }

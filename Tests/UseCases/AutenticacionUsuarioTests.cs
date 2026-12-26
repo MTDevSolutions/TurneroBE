@@ -21,7 +21,7 @@ public class AutenticacionUsuarioTests
     private readonly PasswordServiceFake _passwords = new();
     private readonly UnitOfWorkFake _uow = new();
 
-    private AutenticacionUsuario Caso() => new(_accesos, _usuarios, _passwords, _uow);
+    private AutenticacionUsuario Caso() => new(_accesos, _usuarios, _passwords, _uow, new RelojFake(new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero)));
 
     private Acceso Persona(bool activo = true) => _accesos.Agregar(Email, PasswordServiceFake.Hash(Password), "Juan", activo);
 
@@ -55,16 +55,93 @@ public class AutenticacionUsuarioTests
     }
 
     [Fact]
-    public async Task Las_cuentas_desactivadas_o_con_invitacion_pendiente_no_cuentan()
+    public async Task Las_cuentas_desactivadas_no_cuentan()
     {
         var juan = Persona();
         _usuarios.AgregarCuenta(juan.Id, tenantId: 7);
         _usuarios.AgregarCuenta(juan.Id, tenantId: 8, activo: false);
-        _usuarios.AgregarCuenta(juan.Id, tenantId: 9, aceptada: false);
 
         var r = await Caso().LoginAsync(Email, Password);
 
-        Assert.Equal(7, r.Unica!.TenantId); // entra directo: las otras dos no son elegibles
+        Assert.Equal(7, r.Unica!.TenantId); // entra directo: la otra no es elegible
+    }
+
+    // ---------- Invitaciones (TUR-3) ----------
+
+    [Fact]
+    public async Task Con_una_invitacion_pendiente_pasa_por_el_selector_aunque_tenga_una_sola_cuenta()
+    {
+        var juan = Persona();
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 7);
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 9, nombre: "Lic. Benitez", aceptada: false, rol: "secretaria");
+
+        var r = await Caso().LoginAsync(Email, Password);
+
+        Assert.Null(r.Unica);
+        Assert.Equal([7], r.Cuentas.Select(c => c.TenantId));      // la invitada no se puede elegir
+        Assert.Equal([9], r.Invitaciones.Select(c => c.TenantId));
+    }
+
+    [Fact]
+    public async Task Solo_con_invitaciones_entra_igual_para_aceptarlas()
+    {
+        var juan = Persona();
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 9, aceptada: false, rol: "secretaria");
+
+        var r = await Caso().LoginAsync(Email, Password);
+
+        Assert.Empty(r.Cuentas);
+        Assert.Single(r.Invitaciones);
+    }
+
+    [Fact]
+    public async Task Una_invitacion_de_alguien_desactivado_no_cuenta()
+    {
+        var juan = Persona();
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 9, aceptada: false, activo: false);
+
+        await Assert.ThrowsAsync<AppException>(() => Caso().LoginAsync(Email, Password));
+    }
+
+    [Fact]
+    public async Task Aceptar_una_invitacion_la_vuelve_elegible()
+    {
+        var juan = Persona();
+        var invitacion = _usuarios.AgregarCuenta(juan.Id, tenantId: 9, aceptada: false, rol: "secretaria");
+
+        await Caso().AceptarInvitacionAsync(juan.Id, invitacion.Id);
+
+        Assert.NotNull(invitacion.AceptadoEn);
+        Assert.Equal(1, _uow.Guardados);
+        var (_, cuenta) = await Caso().ElegirCuentaAsync(juan.Id, 9);
+        Assert.Equal("secretaria", cuenta.Rol);
+    }
+
+    [Fact]
+    public async Task Rechazar_una_invitacion_la_borra()
+    {
+        var juan = Persona();
+        var invitacion = _usuarios.AgregarCuenta(juan.Id, tenantId: 9, aceptada: false);
+
+        await Caso().RechazarInvitacionAsync(juan.Id, invitacion.Id);
+
+        Assert.Empty(_usuarios.Usuarios);
+        Assert.Equal(1, _uow.Guardados);
+    }
+
+    [Fact]
+    public async Task No_se_puede_aceptar_la_invitacion_de_otra_persona_ni_una_ya_aceptada()
+    {
+        var juan = Persona();
+        var ana = _accesos.Agregar("ana@x.com", PasswordServiceFake.Hash("x"), "Ana");
+        var deAna = _usuarios.AgregarCuenta(ana.Id, tenantId: 9, aceptada: false);
+        var yaAceptada = _usuarios.AgregarCuenta(juan.Id, tenantId: 7);
+
+        Assert.Equal(404, (await Assert.ThrowsAsync<AppException>(() => Caso().AceptarInvitacionAsync(juan.Id, deAna.Id))).StatusCode);
+        Assert.Equal(404, (await Assert.ThrowsAsync<AppException>(() => Caso().RechazarInvitacionAsync(juan.Id, yaAceptada.Id))).StatusCode);
+        Assert.Null(deAna.AceptadoEn);
+        Assert.Equal(2, _usuarios.Usuarios.Count);
+        Assert.Equal(0, _uow.Guardados);
     }
 
     [Fact]

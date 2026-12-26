@@ -2,6 +2,7 @@ using Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Shared.DTOs.Configuracion;
+using Shared.Constantes;
 using Shared.Responses;
 using Swashbuckle.AspNetCore.Annotations;
 
@@ -19,6 +20,7 @@ public class ConfiguracionController(IConfiguracionService configuracionService)
     public async Task<ActionResult<BaseResponse<ConfiguracionDto>>> Obtener(CancellationToken cancellationToken)
         => Ok(BaseResponse<ConfiguracionDto>.Ok(await configuracionService.ObtenerAsync(cancellationToken)));
 
+    [Authorize(Policy = CteSeguridad.PolicyAdminCuenta)]
     [HttpPut]
     [SwaggerOperation(Summary = "Actualizar configuración",
         Description = "Duración por defecto de los turnos, horas de anticipación del recordatorio y llave general de avisos.")]
@@ -28,6 +30,7 @@ public class ConfiguracionController(IConfiguracionService configuracionService)
         return Ok(BaseResponse<ConfiguracionDto>.Ok(actualizada, "Configuración actualizada.", true));
     }
 
+    [Authorize(Policy = CteSeguridad.PolicyAdminCuenta)]
     [HttpPut("color")]
     [SwaggerOperation(Summary = "Cambiar el color de la app",
         Description = "Guarda la paleta del color principal de la cuenta: rosa, lavanda, coral, salvia o celeste. 400 si es otra.")]

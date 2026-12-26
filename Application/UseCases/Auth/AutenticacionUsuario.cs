@@ -5,11 +5,12 @@ using Domain.Entities;
 
 namespace Application.UseCases.Auth;
 
-/// <summary>Resultado del login: la persona y las cuentas en las que puede trabajar (activa y aceptada).</summary>
-public record ResultadoLogin(Acceso Acceso, List<CuentaDeAcceso> Cuentas)
+/// <summary>Resultado del login: la persona, las cuentas en las que puede trabajar (activa y aceptada)
+/// y las invitaciones que tiene pendientes (TUR-3).</summary>
+public record ResultadoLogin(Acceso Acceso, List<CuentaDeAcceso> Cuentas, List<CuentaDeAcceso> Invitaciones)
 {
-    /// <summary>Una sola cuenta: se entra directo, como antes de TUR-2.</summary>
-    public CuentaDeAcceso? Unica => Cuentas.Count == 1 ? Cuentas[0] : null;
+    /// <summary>Una sola cuenta y ninguna invitación: se entra directo, como antes de TUR-2.</summary>
+    public CuentaDeAcceso? Unica => Cuentas.Count == 1 && Invitaciones.Count == 0 ? Cuentas[0] : null;
 }
 
 /// <summary>
@@ -21,7 +22,8 @@ public class AutenticacionUsuario(
     IAccesoRepository accesos,
     IUsuarioRepository usuarios,
     IPasswordService passwordService,
-    IUnitOfWork uow)
+    IUnitOfWork uow,
+    TimeProvider reloj)
 {
     public const int LargoMinimoClave = 8;
 
@@ -41,31 +43,64 @@ public class AutenticacionUsuario(
         if (!acceso.Activo)
             throw AppException.UsuarioInactivo();
 
-        var cuentas = (await usuarios.CuentasDeAccesoAsync(acceso.Id, cancellationToken))
-            .Where(c => c.Habilitada)
-            .OrderBy(c => c.Suspendida)
-            .ThenBy(c => c.TenantNombre)
-            .ToList();
-        if (cuentas.Count == 0)
-            throw AppException.UsuarioInactivo();
+        var todas = await usuarios.CuentasDeAccesoAsync(acceso.Id, cancellationToken);
+        var cuentas = Habilitadas(todas);
+        var invitaciones = Pendientes(todas);
 
-        // Con una sola cuenta, o si todas están suspendidas, se avisa como siempre.
-        if (cuentas.All(c => c.Suspendida))
-            throw AppException.TenantSuspendido();
+        // Las invitaciones también dejan entrar: al selector, para aceptarlas o rechazarlas.
+        if (invitaciones.Count == 0)
+        {
+            if (cuentas.Count == 0)
+                throw AppException.UsuarioInactivo();
+            // Con una sola cuenta, o si todas están suspendidas, se avisa como siempre.
+            if (cuentas.All(c => c.Suspendida))
+                throw AppException.TenantSuspendido();
+        }
 
-        return new ResultadoLogin(acceso, cuentas);
+        return new ResultadoLogin(acceso, cuentas, invitaciones);
     }
 
     /// <summary>Las cuentas en las que puede trabajar la persona (para el selector).</summary>
     public async Task<List<CuentaDeAcceso>> CuentasAsync(int accesoId, CancellationToken cancellationToken = default)
     {
         await AccesoActivoAsync(accesoId, cancellationToken);
-        return (await usuarios.CuentasDeAccesoAsync(accesoId, cancellationToken))
-            .Where(c => c.Habilitada)
-            .OrderBy(c => c.Suspendida)
-            .ThenBy(c => c.TenantNombre)
-            .ToList();
+        return Habilitadas(await usuarios.CuentasDeAccesoAsync(accesoId, cancellationToken));
     }
+
+    // ---------- Invitaciones (TUR-3) ----------
+
+    /// <summary>Invitaciones pendientes de la persona: cuentas que la sumaron y todavía no aceptó.</summary>
+    public async Task<List<CuentaDeAcceso>> InvitacionesAsync(int accesoId, CancellationToken cancellationToken = default)
+    {
+        await AccesoActivoAsync(accesoId, cancellationToken);
+        return Pendientes(await usuarios.CuentasDeAccesoAsync(accesoId, cancellationToken));
+    }
+
+    /// <summary>Aceptar: desde ahí la cuenta aparece en el selector. Solo una invitación propia y pendiente.</summary>
+    public async Task AceptarInvitacionAsync(int accesoId, int usuarioId, CancellationToken cancellationToken = default)
+    {
+        await AccesoActivoAsync(accesoId, cancellationToken);
+        var invitacion = await usuarios.GetInvitacionAsync(usuarioId, accesoId, cancellationToken)
+            ?? throw AppException.RegistroNoExiste();
+        invitacion.AceptadoEn = reloj.GetUtcNow().UtcDateTime;
+        await uow.GuardarAsync(cancellationToken);
+    }
+
+    /// <summary>Rechazar: se borra (nunca trabajó ahí). La profesional la puede volver a invitar.</summary>
+    public async Task RechazarInvitacionAsync(int accesoId, int usuarioId, CancellationToken cancellationToken = default)
+    {
+        await AccesoActivoAsync(accesoId, cancellationToken);
+        var invitacion = await usuarios.GetInvitacionAsync(usuarioId, accesoId, cancellationToken)
+            ?? throw AppException.RegistroNoExiste();
+        usuarios.Quitar(invitacion);
+        await uow.GuardarAsync(cancellationToken);
+    }
+
+    private static List<CuentaDeAcceso> Habilitadas(IEnumerable<CuentaDeAcceso> todas)
+        => todas.Where(c => c.Habilitada).OrderBy(c => c.Suspendida).ThenBy(c => c.TenantNombre).ToList();
+
+    private static List<CuentaDeAcceso> Pendientes(IEnumerable<CuentaDeAcceso> todas)
+        => todas.Where(c => c.Invitacion).OrderBy(c => c.TenantNombre).ToList();
 
     /// <summary>
     /// Entrar a una cuenta (después del login con varias, o para cambiar de agenda). Solo una cuenta donde

@@ -19,8 +19,8 @@ public class TurnoDto
     public string? Notas { get; set; }
 
     /// <summary>Notas de consulta vigentes (no anuladas) del turno. Solo el número: el texto
-    /// se pide aparte y lo ve solo el profesional.</summary>
-    public int CantidadNotas { get; set; }
+    /// se pide aparte y lo ve solo el profesional. Null para la secretaria (TUR-3): ni siquiera sabe si hay.</summary>
+    public int? CantidadNotas { get; set; }
 
     /// <summary>Turno fijo al que pertenece; null si es suelto.</summary>
     public int? SerieTurnoId { get; set; }

@@ -2,6 +2,7 @@ using Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Shared.DTOs.Whatsapp;
+using Shared.Constantes;
 using Shared.Responses;
 using Swashbuckle.AspNetCore.Annotations;
 
@@ -33,12 +34,14 @@ public class WhatsappController(
     public async Task<ActionResult<BaseResponse<WhatsappQrDto>>> Qr(CancellationToken cancellationToken)
         => Ok(BaseResponse<WhatsappQrDto>.Ok(await conexionService.QrAsync(cancellationToken)));
 
+    [Authorize(Policy = CteSeguridad.PolicyAdminCuenta)]
     [HttpGet("plantillas")]
     [SwaggerOperation(Summary = "Mensajes de WhatsApp",
         Description = "Cada mensaje automático con su texto vigente (el de la cuenta o el de fábrica), el pie fijo y las variables disponibles.")]
     public async Task<ActionResult<BaseResponse<PlantillasMensajeDto>>> Plantillas(CancellationToken cancellationToken)
         => Ok(BaseResponse<PlantillasMensajeDto>.Ok(await plantillaService.ListarAsync(cancellationToken)));
 
+    [Authorize(Policy = CteSeguridad.PolicyAdminCuenta)]
     [HttpPut("plantillas/{clave}")]
     [SwaggerOperation(Summary = "Guardar mensaje",
         Description = "Reescribe el texto de un mensaje. 400 si queda vacío o usa variables desconocidas; 403 si no es el titular.")]
@@ -48,6 +51,7 @@ public class WhatsappController(
         return Ok(BaseResponse<PlantillaMensajeDto>.Ok(plantilla, "Mensaje guardado.", true));
     }
 
+    [Authorize(Policy = CteSeguridad.PolicyAdminCuenta)]
     [HttpDelete("plantillas/{clave}")]
     [SwaggerOperation(Summary = "Volver al mensaje original", Description = "Descarta el texto propio y vuelve al de fábrica.")]
     public async Task<ActionResult<BaseResponse<PlantillaMensajeDto>>> RestablecerPlantilla(string clave, CancellationToken cancellationToken)
@@ -56,6 +60,7 @@ public class WhatsappController(
         return Ok(BaseResponse<PlantillaMensajeDto>.Ok(plantilla, "Volvió el mensaje original.", true));
     }
 
+    [Authorize(Policy = CteSeguridad.PolicyAdminCuenta)]
     [HttpPost("plantillas/vista-previa")]
     [SwaggerOperation(Summary = "Vista previa de un mensaje",
         Description = "Arma el texto con datos de ejemplo y el pie fijo, tal como le llegaría al paciente. No guarda nada.")]

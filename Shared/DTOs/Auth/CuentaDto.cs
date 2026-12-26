@@ -37,3 +37,16 @@ public class CambiarClaveDto
     [Required, MinLength(8)]
     public string Nueva { get; set; } = null!;
 }
+
+/// <summary>Una invitación a trabajar en otra cuenta (TUR-3): la persona la acepta o la rechaza.</summary>
+public class InvitacionDto
+{
+    /// <summary>Id del Usuario pendiente: va en la URL de aceptar y rechazar.</summary>
+    public int UsuarioId { get; set; }
+    public int TenantId { get; set; }
+
+    /// <summary>Nombre de la cuenta que la invitó.</summary>
+    public string Nombre { get; set; } = null!;
+    public string Especialidad { get; set; } = null!;
+    public string ColorPrincipal { get; set; } = null!;
+}

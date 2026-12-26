@@ -23,6 +23,12 @@ public static class CteSeguridad
     public const string PolicyTenant = "Tenant";
     /// <summary>Token de cuenta o de elegir cuenta: listar y elegir cuentas, cambiar la propia clave, salir.</summary>
     public const string PolicyAcceso = "Acceso";
+    /// <summary>Token de cuenta con rol admin: lo que es solo de la profesional (configuración, textos,
+    /// términos, notas, equipo, WhatsApp oficial). La secretaria recibe 403 (TUR-3).</summary>
+    public const string PolicyAdminCuenta = "AdminCuenta";
+
+    /// <summary>Data del 403 cuando el usuario fue desactivado en la cuenta: el front cierra la sesión.</summary>
+    public const string CodigoUsuarioInactivo = "USUARIO_INACTIVO";
 
     /// <summary>Minutos que dura el token de elegir cuenta.</summary>
     public const int MinutosSeleccion = 10;

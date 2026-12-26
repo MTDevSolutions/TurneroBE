@@ -81,6 +81,15 @@ Backend del SaaS multi-tenant de turnos para profesionales de la salud independi
   Policies en `PoliticasAutorizacion`: `Tenant`, `Superadmin`, `Acceso` (tenant o seleccion: cuentas, clave,
   logout) y una **policy por defecto que exige tenant o plataforma**: el token de elegir cuenta solo entra donde
   se nombra `Acceso`. Tests en `Tests/Web/PoliticasAutorizacionTests.cs`.
+- **Equipo y permisos (TUR-3):** el titular suma secretarias en `/api/usuarios` (`EquipoService`, policy `AdminCuenta`).
+  Email nuevo → `Acceso` con clave temporal (se devuelve una vez, `DebeCambiarClave`); email existente → invitación
+  (`AceptadoEn` null) que la persona acepta o rechaza (`GET /api/auth/invitaciones`, `POST .../{usuarioId}/aceptar|rechazar`);
+  con invitaciones el login pasa por el selector. **El titular solo genera clave a quien no tiene otro `Usuario` en ninguna
+  cuenta** (si no, 409: entraría como ella a otra agenda). Invitación pendiente se cancela (DELETE); a quien aceptó se lo
+  desactiva (`UsuarioActivoMiddleware` → 403 `USUARIO_INACTIVO`, caché 30 s que se limpia al desactivar).
+  `AdminCuenta` (rol admin): editar configuración y color, textos de WhatsApp, aceptar términos, notas de consulta, WhatsApp
+  oficial (conectar/desconectar) y equipo. La secretaria opera agenda, pacientes, ficha, feriados propios y el QR del gateway;
+  `TurnoDto.CantidadNotas` le llega null.
 - `TenantSuspendidoMiddleware` → 403 `TENANT_SUSPENDIDO`.
 - **Contrato de plataforma** (lo usa la consola de superadmin común a todas las apps de MTDev; mantenerlo
   igual en CellFixBE y BaseTenant): `GET /api/plataforma/info` (producto, planes `CtePlanes`, días de gracia,
@@ -197,7 +206,7 @@ dotnet ef database update --project Infrastructure --startup-project Web
 Seed de Development: superadmin `admin@turnero.local` / `Admin1234!`; cuentas demo
 `psico@demo.local` (términos aceptados, con 8 pacientes y una semana de turnos de ejemplo) y
 `fono@demo.local` (pendientes, sin datos) y `ambas@demo.local` (secretaria en las dos: prueba el selector de
-agenda; se suma sola también a bases ya sembradas), password `Demo1234!`. Fuera de Development la API no arranca
+agenda y los permisos de secretaria; se suma sola también a bases ya sembradas), password `Demo1234!`. Fuera de Development la API no arranca
 con la clave JWT ni la password de superadmin de ejemplo.
 
 ## 7.1 Producción (Turnix)

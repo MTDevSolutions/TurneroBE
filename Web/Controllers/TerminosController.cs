@@ -2,6 +2,7 @@ using Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Shared.DTOs.Terminos;
+using Shared.Constantes;
 using Shared.Responses;
 using Swashbuckle.AspNetCore.Annotations;
 
@@ -19,6 +20,7 @@ public class TerminosController(ITerminosService terminosService) : ControllerBa
     public async Task<ActionResult<BaseResponse<TerminosDto>>> Obtener(CancellationToken cancellationToken)
         => Ok(BaseResponse<TerminosDto>.Ok(await terminosService.ObtenerAsync(cancellationToken)));
 
+    [Authorize(Policy = CteSeguridad.PolicyAdminCuenta)]
     [HttpPost("aceptar")]
     [SwaggerOperation(Summary = "Aceptar términos",
         Description = "Aceptación explícita de la versión indicada. Solo el admin de la cuenta. 409 si la versión ya no es la vigente.")]

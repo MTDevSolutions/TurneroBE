@@ -15,7 +15,7 @@ public class FeriadoServiceTests
     private readonly FeriadoRepositoryFake _repo = new();
     private readonly UnitOfWorkFake _uow = new();
 
-    private FeriadoService Servicio(string rol = CteRoles.Admin) => new(_repo, new TenantContextFake(1, rol: rol), _uow);
+    private FeriadoService Servicio() => new(_repo, _uow);
 
     [Fact]
     public async Task Listar_junta_feriados_nacionales_y_dias_propios_en_orden()
@@ -54,12 +54,12 @@ public class FeriadoServiceTests
     }
 
     [Fact]
-    public async Task Solo_el_titular_marca_o_quita_dias()
+    public async Task La_secretaria_tambien_marca_dias_sin_atencion()
     {
-        var ex = await Assert.ThrowsAsync<AppException>(() => Servicio(rol: "secretaria")
-            .AgregarPropioAsync(new DiaNoLaborableGuardarDto { Fecha = new DateOnly(2027, 1, 15), Motivo = "Vacaciones" }));
-        Assert.Equal(403, ex.StatusCode);
-        Assert.Empty(_repo.Propios);
+        // TUR-3: el servicio ya no mira el rol (la policy AdminCuenta no se aplica a estos endpoints).
+        var dia = await Servicio().AgregarPropioAsync(new DiaNoLaborableGuardarDto { Fecha = new DateOnly(2027, 1, 15), Motivo = "Vacaciones" });
+        Assert.True(dia.Propio);
+        Assert.Single(_repo.Propios);
     }
 
     [Fact]

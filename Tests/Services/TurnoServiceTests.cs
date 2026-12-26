@@ -37,8 +37,8 @@ public class TurnoServiceTests
 
     private readonly HistorialTurnoRepositoryFake _historial = new();
 
-    private TurnoService Servicio() => new(_turnos, _pacientes, _sucursales, _config, _avisos, _notas, _historial,
-        new RegistroHistorialTurno(_historial, new SecurityContextServiceFake(10), _reloj), _uow, _reloj);
+    private TurnoService Servicio(string rol = "admin") => new(_turnos, _pacientes, _sucursales, _config, _avisos, _notas, _historial,
+        new RegistroHistorialTurno(_historial, new SecurityContextServiceFake(10), _reloj), new TenantContextFake(1, rol: rol), _uow, _reloj);
 
     private TurnoGuardarDto Dto(int hora, int minuto = 0, int? duracion = null, int? sucursalId = null, int dia = 2) => new()
     {
@@ -344,6 +344,19 @@ public class TurnoServiceTests
         Assert.Equal(1, lista.Single(t => t.Id == conNotas.Id).CantidadNotas);
         Assert.Equal(0, lista.Single(t => t.Id == sinNotas.Id).CantidadNotas);
         Assert.Equal(1, (await Servicio().ObtenerAsync(conNotas.Id)).CantidadNotas);
+    }
+
+    [Fact]
+    public async Task La_secretaria_no_ve_ni_la_cantidad_de_notas()
+    {
+        var conNotas = await Servicio().CrearAsync(Dto(15));
+        _notas.Agregar(new NotaConsulta { PacienteId = _ana.Id, TurnoId = conNotas.Id, Texto = "nota" });
+
+        var lista = await Servicio("secretaria").ListarAsync(new DateTimeOffset(2026, 12, 2, 0, 0, 0, Ar), new DateTimeOffset(2026, 12, 3, 0, 0, 0, Ar));
+
+        Assert.Null(lista.Single().CantidadNotas);
+        Assert.Null((await Servicio("secretaria").ObtenerAsync(conNotas.Id)).CantidadNotas);
+        Assert.Null((await Servicio("secretaria").CrearAsync(Dto(17))).CantidadNotas);
     }
 
     [Fact]

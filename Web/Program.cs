@@ -230,6 +230,7 @@ app.UseAuthorization();
 
 // Bloqueo por cuenta suspendida y por términos sin aceptar (necesitan los claims; van tras la auth).
 app.UseMiddleware<TenantSuspendidoMiddleware>();
+app.UseMiddleware<UsuarioActivoMiddleware>();
 app.UseMiddleware<TerminosPendientesMiddleware>();
 
 app.MapControllers();
