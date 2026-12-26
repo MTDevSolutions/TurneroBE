@@ -75,6 +75,21 @@ public class PoliticasAutorizacionTests
     public async Task El_token_de_superadmin_no_elige_cuentas_ni_opera_agendas(string policy, bool esperado)
         => Assert.Equal(esperado, await Pasa(TokenSuperadmin(), policy));
 
+    // ---------- TUR-3: lo que es solo del titular ----------
+
+    [Theory]
+    [InlineData("admin", true)]
+    [InlineData("secretaria", false)]
+    public async Task Solo_el_titular_pasa_AdminCuenta(string rol, bool esperado)
+        => Assert.Equal(esperado, await Pasa(Generador.GenerarTokenCuenta(10, 3, "ana@x.com", "Ana", tenantId: 7, rol: rol), CteSeguridad.PolicyAdminCuenta));
+
+    [Fact]
+    public async Task Ni_el_superadmin_ni_el_token_de_elegir_cuenta_pasan_AdminCuenta()
+    {
+        Assert.False(await Pasa(TokenSuperadmin(), CteSeguridad.PolicyAdminCuenta));
+        Assert.False(await Pasa(TokenSeleccion(), CteSeguridad.PolicyAdminCuenta));
+    }
+
     [Fact]
     public void El_token_de_elegir_cuenta_no_tiene_cuenta_ni_rol_ni_es_de_plataforma()
     {

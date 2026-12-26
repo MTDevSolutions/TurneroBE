@@ -24,7 +24,7 @@ public class FichaPacienteServiceTests
         _beto = _pacientes.Agregar("Beto", "Sosa", "5491198765432");
     }
 
-    private FichaPacienteService Servicio() => new(_pacientes, _turnos, _notas, new RelojFake(Ahora));
+    private FichaPacienteService Servicio(string rol = "admin") => new(_pacientes, _turnos, _notas, new TenantContextFake(1, rol: rol), new RelojFake(Ahora));
 
     private Turno Turno(Paciente p, int dias, string estado)
     {
@@ -62,6 +62,20 @@ public class FichaPacienteServiceTests
         Assert.Equal(proximo.Id, ficha.ProximoTurno!.Id);
         Assert.Equal(ficha.Turnos.Select(t => t.Inicio).OrderByDescending(i => i), ficha.Turnos.Select(t => t.Inicio));
         Assert.Equal(2, ficha.Turnos.Single(t => t.Id == atendido.Id).CantidadNotas); // la anulada no cuenta
+    }
+
+    [Fact]
+    public async Task La_secretaria_ve_la_ficha_sin_la_cantidad_de_notas()
+    {
+        var atendido = Turno(_ana, -14, CteEstadosTurno.Atendido);
+        Turno(_ana, 2, CteEstadosTurno.Confirmado);
+        _notas.Agregar(new NotaConsulta { PacienteId = _ana.Id, TurnoId = atendido.Id, Texto = "a" });
+
+        var ficha = await Servicio("secretaria").ObtenerAsync(_ana.Id);
+
+        Assert.Equal(2, ficha.TotalTurnos);
+        Assert.All(ficha.Turnos, t => Assert.Null(t.CantidadNotas));
+        Assert.Null(ficha.ProximoTurno!.CantidadNotas);
     }
 
     [Fact]

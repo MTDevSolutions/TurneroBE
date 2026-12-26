@@ -15,5 +15,8 @@ public record CuentaDeAcceso(
     /// <summary>La persona puede trabajar en esta cuenta: activa en ella y con la invitación aceptada.</summary>
     public bool Habilitada => UsuarioActivo && AceptadoEn is not null;
 
+    /// <summary>Invitación pendiente (TUR-3): la sumaron y todavía no la aceptó.</summary>
+    public bool Invitacion => UsuarioActivo && AceptadoEn is null;
+
     public bool Suspendida => !string.Equals(EstadoTenant, Shared.Constantes.CteEstadosTenant.Activo, StringComparison.OrdinalIgnoreCase);
 }

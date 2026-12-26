@@ -2,6 +2,7 @@ using Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Shared.DTOs.Whatsapp;
+using Shared.Constantes;
 using Shared.Responses;
 using Swashbuckle.AspNetCore.Annotations;
 
@@ -20,12 +21,14 @@ public class WhatsappOficialController(IWhatsappOficialService oficialService) :
     public async Task<ActionResult<BaseResponse<WhatsappOficialEstadoDto>>> Estado(CancellationToken cancellationToken)
         => Ok(BaseResponse<WhatsappOficialEstadoDto>.Ok(await oficialService.EstadoAsync(cancellationToken)));
 
+    [Authorize(Policy = CteSeguridad.PolicyAdminCuenta)]
     [HttpPost("conectar")]
     [SwaggerOperation(Summary = "Conectar WhatsApp oficial",
         Description = "Link de un solo uso (1 h) al alta de Meta. 403 si no es el titular; 409 si ya hay un número o el canal no está disponible.")]
     public async Task<ActionResult<BaseResponse<WhatsappOficialLinkDto>>> Conectar(CancellationToken cancellationToken)
         => Ok(BaseResponse<WhatsappOficialLinkDto>.Ok(await oficialService.ConectarAsync(cancellationToken)));
 
+    [Authorize(Policy = CteSeguridad.PolicyAdminCuenta)]
     [HttpDelete]
     [SwaggerOperation(Summary = "Desconectar WhatsApp oficial",
         Description = "La cuenta deja de usar la API oficial. 403 si no es el titular.")]

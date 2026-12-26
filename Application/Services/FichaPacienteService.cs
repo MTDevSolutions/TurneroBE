@@ -1,5 +1,6 @@
 using Application.Exceptions;
 using Application.Interfaces;
+using Application.UseCases.Security_Context;
 using Shared.Constantes;
 using Shared.DTOs.Paciente;
 
@@ -13,6 +14,7 @@ public class FichaPacienteService(
     IPacienteRepository pacientes,
     ITurnoRepository turnos,
     INotaConsultaRepository notas,
+    ITenantContext tenantContext,
     TimeProvider reloj) : IFichaPacienteService
 {
     public async Task<FichaPacienteDto> ObtenerAsync(int pacienteId, CancellationToken cancellationToken = default)
@@ -21,7 +23,11 @@ public class FichaPacienteService(
             ?? throw AppException.RegistroNoExiste();
 
         var lista = await turnos.ListarPorPacienteAsync(pacienteId, cancellationToken);
-        var cantidades = await notas.ContarPorTurnoAsync(lista.Select(t => t.Id).ToList(), cancellationToken);
+        // La secretaria no ve las notas de consulta, ni cuántas hay (TUR-3).
+        var veNotas = tenantContext.Rol == CteRoles.Admin;
+        var cantidades = veNotas
+            ? await notas.ContarPorTurnoAsync(lista.Select(t => t.Id).ToList(), cancellationToken)
+            : [];
         var ahora = reloj.GetUtcNow().UtcDateTime;
 
         var proximo = lista
@@ -35,8 +41,8 @@ public class FichaPacienteService(
             Atendidos = lista.Count(t => t.Estado == CteEstadosTurno.Atendido),
             Ausentes = lista.Count(t => t.Estado == CteEstadosTurno.Ausente),
             Cancelados = lista.Count(t => t.Estado == CteEstadosTurno.Cancelado),
-            ProximoTurno = proximo is null ? null : TurnoService.Mapear(proximo),
-            Turnos = lista.Select(t => TurnoService.Mapear(t, cantidades.GetValueOrDefault(t.Id))).ToList()
+            ProximoTurno = proximo is null ? null : TurnoService.Mapear(proximo, veNotas ? cantidades.GetValueOrDefault(proximo.Id) : null),
+            Turnos = lista.Select(t => TurnoService.Mapear(t, veNotas ? cantidades.GetValueOrDefault(t.Id) : null)).ToList()
         };
     }
 }

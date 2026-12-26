@@ -1,5 +1,6 @@
 using Application.Exceptions;
 using Application.Interfaces;
+using Application.UseCases.Security_Context;
 using Application.UseCases.Turnos;
 using Domain.Entities;
 using Shared.Constantes;
@@ -22,9 +23,13 @@ public class TurnoService(
     INotaConsultaRepository notas,
     IHistorialTurnoRepository historial,
     RegistroHistorialTurno registro,
+    ITenantContext tenantContext,
     IUnitOfWork uow,
     TimeProvider reloj) : ITurnoService
 {
+    /// <summary>Las notas de consulta son solo del titular: a la secretaria ni la cantidad le llega (TUR-3).</summary>
+    private bool VeNotas => tenantContext.Rol == CteRoles.Admin;
+
     /// <summary>Tope del rango del calendario: alcanza para una vista mensual con bordes.</summary>
     public const int MaxDiasRango = 62;
 
@@ -41,6 +46,8 @@ public class TurnoService(
             throw AppException.Validacion($"El rango no puede superar los {MaxDiasRango} días.");
 
         var lista = await turnos.ListarRangoAsync(desde.UtcDateTime, hasta.UtcDateTime, cancellationToken);
+        if (!VeNotas)
+            return lista.Select(t => Mapear(t, null)).ToList();
         var cantidades = await notas.ContarPorTurnoAsync(lista.Select(t => t.Id).ToList(), cancellationToken);
         return lista.Select(t => Mapear(t, cantidades.GetValueOrDefault(t.Id))).ToList();
     }
@@ -63,7 +70,7 @@ public class TurnoService(
         await avisos.EncolarAsync(turno, CteMensajesWhatsapp.TipoAviso, cancellationToken);
 
         await uow.GuardarTraduciendoDuplicadoAsync(CteIndices.TurnoSinSolapamiento, MensajeSolapamiento, cancellationToken);
-        return Mapear(turno);
+        return Mapear(turno, VeNotas ? 0 : null);
     }
 
     public async Task<TurnoDto> ReprogramarAsync(int id, TurnoGuardarDto dto, CancellationToken cancellationToken = default)
@@ -129,7 +136,7 @@ public class TurnoService(
                 CteHistorialTurno.OrigenUsuario);
 
         await uow.GuardarTraduciendoDuplicadoAsync(CteIndices.TurnoSinSolapamiento, MensajeSolapamiento, cancellationToken);
-        return Mapear(turno);
+        return Mapear(turno, VeNotas ? 0 : null);
     }
 
     public async Task<TurnoDto> CambiarEstadoAsync(int id, TurnoEstadoDto dto, CancellationToken cancellationToken = default)
@@ -182,6 +189,8 @@ public class TurnoService(
     // Solo un turno atendido puede tener notas; igual se cuentan siempre para no depender de eso.
     private async Task<TurnoDto> MapearConNotasAsync(Turno turno, CancellationToken cancellationToken)
     {
+        if (!VeNotas)
+            return Mapear(turno, null);
         var cantidades = await notas.ContarPorTurnoAsync([turno.Id], cancellationToken);
         return Mapear(turno, cantidades.GetValueOrDefault(turno.Id));
     }
@@ -238,7 +247,7 @@ public class TurnoService(
         };
     }
 
-    internal static TurnoDto Mapear(Turno t, int cantidadNotas = 0) => new()
+    internal static TurnoDto Mapear(Turno t, int? cantidadNotas = 0) => new()
     {
         Id = t.Id,
         PacienteId = t.PacienteId,

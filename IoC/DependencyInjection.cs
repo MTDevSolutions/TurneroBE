@@ -79,6 +79,8 @@ public static class DependencyInjection
 
         // Multi-tenant: estado de la cuenta (suspensión y términos de uso)
         services.AddScoped<ITenantEstadoService, TenantEstadoService>();
+        services.AddScoped<IUsuarioEstadoService, UsuarioEstadoService>();
+        services.AddScoped<IEquipoService, EquipoService>();
         services.AddScoped<ITerminosService, TerminosService>();
 
         // WhatsApp (Wabix Gateway): config desde la sección "WhatsappGateway"; timeout por config.
