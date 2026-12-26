@@ -6,99 +6,203 @@ using Tests.Fakes;
 namespace Tests.UseCases;
 
 /// <summary>
-/// Login de usuario de negocio. Lo que se protege acá es que el resultado NO permita
-/// enumerar cuentas: sin la password correcta, un email existente y uno inexistente
-/// tienen que ser indistinguibles (mismo código y mismo costo de cómputo).
+/// Login de las personas que trabajan en una o varias cuentas (TUR-2). Lo que se protege:
+/// que sin la password correcta un email existente y uno inexistente sean indistinguibles; que con una
+/// sola cuenta se entre como antes; que con varias se elija, sin poder elegir una ajena, suspendida,
+/// desactivada o con la invitación pendiente.
 /// </summary>
 public class AutenticacionUsuarioTests
 {
     private const string Email = "juan@consultorio.com";
     private const string Password = "Secreta123!";
 
-    private static Usuario UsuarioDe(bool activo = true) => new()
-    {
-        Id = 1,
-        TenantId = 7,
-        SucursalId = 1,
-        Nombre = "Juan",
-        Email = Email,
-        Rol = "admin",
-        PasswordHash = PasswordServiceFake.Hash(Password),
-        Activo = activo,
-    };
+    private readonly AccesoRepositoryFake _accesos = new();
+    private readonly UsuarioRepositoryFake _usuarios = new();
+    private readonly PasswordServiceFake _passwords = new();
+    private readonly UnitOfWorkFake _uow = new();
 
-    private static (AutenticacionUsuario Caso, PasswordServiceFake Passwords) Armar(
-        Usuario? usuario, string estadoTenant = "activo")
+    private AutenticacionUsuario Caso() => new(_accesos, _usuarios, _passwords, _uow);
+
+    private Acceso Persona(bool activo = true) => _accesos.Agregar(Email, PasswordServiceFake.Hash(Password), "Juan", activo);
+
+    // ---------- Login ----------
+
+    [Fact]
+    public async Task Con_una_sola_cuenta_entra_directo()
     {
-        var passwords = new PasswordServiceFake();
-        var caso = new AutenticacionUsuario(
-            new UsuarioRepositoryFake(usuario),
-            passwords,
-            new TenantEstadoServiceFake(estadoTenant));
-        return (caso, passwords);
+        var juan = Persona();
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 7);
+
+        var r = await Caso().LoginAsync("  JUAN@consultorio.com ", Password);
+
+        Assert.Equal(juan.Id, r.Acceso.Id);
+        Assert.Equal(7, r.Unica!.TenantId);
     }
 
     [Fact]
-    public async Task Devuelve_el_usuario_con_credenciales_validas()
+    public async Task Con_varias_cuentas_las_devuelve_para_elegir_con_las_suspendidas_al_final()
     {
-        var (caso, _) = Armar(UsuarioDe());
+        var juan = Persona();
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 7, nombre: "Lic. Zapata");
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 8, nombre: "Lic. Alvarez", estado: "suspendido");
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 9, nombre: "Lic. Benitez");
 
-        var usuario = await caso.ExecuteAsync(Email, Password);
+        var r = await Caso().LoginAsync(Email, Password);
 
-        Assert.Equal(Email, usuario.Email);
+        Assert.Null(r.Unica);
+        Assert.Equal([9, 7, 8], r.Cuentas.Select(c => c.TenantId));
+        Assert.True(r.Cuentas[^1].Suspendida);
+    }
+
+    [Fact]
+    public async Task Las_cuentas_desactivadas_o_con_invitacion_pendiente_no_cuentan()
+    {
+        var juan = Persona();
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 7);
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 8, activo: false);
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 9, aceptada: false);
+
+        var r = await Caso().LoginAsync(Email, Password);
+
+        Assert.Equal(7, r.Unica!.TenantId); // entra directo: las otras dos no son elegibles
     }
 
     [Fact]
     public async Task Email_inexistente_da_401_y_nivela_el_timing()
     {
-        var (caso, passwords) = Armar(usuario: null);
-
-        var ex = await Assert.ThrowsAsync<AppException>(() => caso.ExecuteAsync("nadie@x.com", Password));
+        var ex = await Assert.ThrowsAsync<AppException>(() => Caso().LoginAsync("nadie@x.com", Password));
 
         Assert.Equal(401, ex.StatusCode);
-        Assert.True(passwords.VerificarDummyLlamado, "sin VerificarDummy el email inexistente responde más rápido");
+        Assert.True(_passwords.VerificarDummyLlamado, "sin VerificarDummy el email inexistente responde más rápido");
     }
 
     [Fact]
-    public async Task Usuario_inactivo_con_password_incorrecta_da_401_como_cualquier_otro()
+    public async Task Password_incorrecta_da_401_aunque_la_persona_este_desactivada()
     {
-        var (caso, _) = Armar(UsuarioDe(activo: false));
+        // Sin la password correcta no se revela nada del estado: mismo 401 que un email inexistente.
+        Persona(activo: false);
 
-        var ex = await Assert.ThrowsAsync<AppException>(() => caso.ExecuteAsync(Email, "no-es-la-password"));
+        var ex = await Assert.ThrowsAsync<AppException>(() => Caso().LoginAsync(Email, "otra"));
 
-        // Si acá saliera 403, bastaría con probar emails para descubrir cuáles son cuentas reales.
         Assert.Equal(401, ex.StatusCode);
     }
 
     [Fact]
-    public async Task Usuario_inactivo_con_password_correcta_da_403_y_lo_dice()
+    public async Task Persona_desactivada_da_403()
     {
-        var (caso, _) = Armar(UsuarioDe(activo: false));
+        var juan = Persona(activo: false);
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 7);
 
-        var ex = await Assert.ThrowsAsync<AppException>(() => caso.ExecuteAsync(Email, Password));
+        var ex = await Assert.ThrowsAsync<AppException>(() => Caso().LoginAsync(Email, Password));
 
         Assert.Equal(403, ex.StatusCode);
-        Assert.Contains("desactivado", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task Tenant_suspendido_con_password_correcta_da_403()
+    public async Task Sin_ninguna_cuenta_habilitada_da_403()
     {
-        var (caso, _) = Armar(UsuarioDe(), estadoTenant: "suspendido");
+        var juan = Persona();
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 7, activo: false);
 
-        var ex = await Assert.ThrowsAsync<AppException>(() => caso.ExecuteAsync(Email, Password));
+        var ex = await Assert.ThrowsAsync<AppException>(() => Caso().LoginAsync(Email, Password));
 
         Assert.Equal(403, ex.StatusCode);
-        Assert.Contains("suspendida", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
-    public async Task Password_incorrecta_no_llega_a_mirar_el_estado_del_tenant()
+    public async Task Con_su_unica_cuenta_suspendida_da_403_como_siempre()
     {
-        var (caso, _) = Armar(UsuarioDe(), estadoTenant: "suspendido");
+        var juan = Persona();
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 7, estado: "suspendido");
 
-        var ex = await Assert.ThrowsAsync<AppException>(() => caso.ExecuteAsync(Email, "no-es-la-password"));
+        var ex = await Assert.ThrowsAsync<AppException>(() => Caso().LoginAsync(Email, Password));
 
-        Assert.Equal(401, ex.StatusCode);
+        Assert.Equal(403, ex.StatusCode);
+        Assert.Equal(AppException.TenantSuspendido().Message, ex.Message);
+    }
+
+    // ---------- Elegir / cambiar de cuenta ----------
+
+    [Fact]
+    public async Task Elegir_una_cuenta_propia_la_devuelve()
+    {
+        var juan = Persona();
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 7);
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 8, usuarioId: 42, rol: "secretaria");
+
+        var (acceso, cuenta) = await Caso().ElegirCuentaAsync(juan.Id, 8);
+
+        Assert.Equal(juan.Id, acceso.Id);
+        Assert.Equal(42, cuenta.UsuarioId);
+        Assert.Equal("secretaria", cuenta.Rol);
+    }
+
+    [Fact]
+    public async Task No_se_puede_elegir_una_cuenta_ajena()
+    {
+        var juan = Persona();
+        var otra = _accesos.Agregar("otra@x.com", "h");
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 7);
+        _usuarios.AgregarCuenta(otra.Id, tenantId: 99);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => Caso().ElegirCuentaAsync(juan.Id, 99));
+
+        Assert.Equal(403, ex.StatusCode);
+    }
+
+    [Theory]
+    [InlineData("suspendido", true, true)]
+    [InlineData("activo", false, true)]
+    [InlineData("activo", true, false)]
+    public async Task No_se_puede_elegir_una_cuenta_suspendida_desactivada_o_sin_aceptar(string estado, bool activo, bool aceptada)
+    {
+        var juan = Persona();
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 7);
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 8, estado: estado, activo: activo, aceptada: aceptada);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => Caso().ElegirCuentaAsync(juan.Id, 8));
+
+        Assert.Equal(403, ex.StatusCode);
+    }
+
+    [Fact]
+    public async Task Una_persona_desactivada_no_puede_cambiar_de_cuenta()
+    {
+        var juan = Persona(activo: false);
+        _usuarios.AgregarCuenta(juan.Id, tenantId: 7);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => Caso().ElegirCuentaAsync(juan.Id, 7));
+
+        Assert.Equal(403, ex.StatusCode);
+    }
+
+    // ---------- Cambiar la propia clave ----------
+
+    [Fact]
+    public async Task Cambiar_clave_guarda_la_nueva_y_baja_el_pedido_de_cambio()
+    {
+        var juan = Persona();
+        juan.DebeCambiarClave = true;
+
+        await Caso().CambiarClaveAsync(juan.Id, Password, "OtraClave99");
+
+        Assert.Equal(PasswordServiceFake.Hash("OtraClave99"), juan.PasswordHash);
+        Assert.False(juan.DebeCambiarClave);
+        Assert.Equal(1, _uow.Guardados);
+    }
+
+    [Theory]
+    [InlineData("incorrecta", "OtraClave99")]
+    [InlineData(Password, "corta")]
+    [InlineData(Password, Password)]
+    public async Task Cambiar_clave_con_datos_invalidos_da_400_y_no_guarda(string actual, string nueva)
+    {
+        var juan = Persona();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => Caso().CambiarClaveAsync(juan.Id, actual, nueva));
+
+        Assert.Equal(400, ex.StatusCode);
+        Assert.Equal(PasswordServiceFake.Hash(Password), juan.PasswordHash);
+        Assert.Equal(0, _uow.Guardados);
     }
 }

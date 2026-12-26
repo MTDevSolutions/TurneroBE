@@ -45,8 +45,9 @@ public class TenantAdminServiceTests
         Assert.Null(dto.TerminosVersionAceptada); // los acepta el profesional, no el superadmin
         Assert.Equal("Av. Santa Fe 1234", alta.Sucursal.Direccion);
         Assert.Equal(CteRoles.Admin, alta.Admin.Rol);
-        Assert.Equal("ana@consultorio.com", alta.Admin.Email);
-        Assert.Equal(PasswordServiceFake.Hash("Secreta123!"), alta.Admin.PasswordHash);
+        Assert.Equal("ana@consultorio.com", alta.Admin.Acceso.Email);
+        Assert.Equal(PasswordServiceFake.Hash("Secreta123!"), alta.Admin.Acceso.PasswordHash);
+        Assert.NotNull(alta.Admin.AceptadoEn); // la titular entra a su cuenta sin invitación
         Assert.NotNull(alta.Configuracion);
     }
 
@@ -154,7 +155,7 @@ public class TenantAdminServiceTests
 
         await Servicio().CrearAsync(alta);
 
-        Assert.Equal("ana@consultorio.com", _repo.UltimoAlta!.Value.Admin.Email);
+        Assert.Equal("ana@consultorio.com", _repo.UltimoAlta!.Value.Admin.Acceso.Email);
     }
 
     [Fact]

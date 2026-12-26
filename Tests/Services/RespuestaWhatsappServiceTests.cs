@@ -43,7 +43,7 @@ public class RespuestaWhatsappServiceTests
             Estado = CteEstadosTurno.Pendiente,
         };
         _datos.Turnos.Add(_turno);
-        _datos.Usuarios.Add(new Usuario { Id = 1, TenantId = 1, Rol = CteRoles.Admin, Activo = true, Celular = "5491199998888", Nombre = "Laura", Email = "l@x", PasswordHash = "x" });
+        _datos.Usuarios.Add(new Usuario { Id = 1, TenantId = 1, Rol = CteRoles.Admin, Activo = true, Celular = "5491199998888", Acceso = new Acceso { Nombre = "Laura", Email = "l@x", PasswordHash = "x" } });
     }
 
     private readonly HistorialTurnoRepositoryFake _historial = new();

@@ -40,15 +40,19 @@ public partial class TurneroContext
 
         modelBuilder.Entity<Usuario>(entity =>
         {
-            entity.Property(e => e.Nombre).IsRequired().HasMaxLength(150);
-            entity.Property(e => e.Email).IsRequired().HasMaxLength(255);
             entity.Property(e => e.Rol).IsRequired().HasMaxLength(30);
-            entity.Property(e => e.PasswordHash).IsRequired().HasMaxLength(255);
             entity.Property(e => e.Activo).HasDefaultValue(true);
             entity.Property(e => e.Celular).HasMaxLength(20);
 
-            // Email único GLOBAL (identificador del login multi-tenant).
-            entity.HasIndex(e => e.Email).IsUnique().HasDatabaseName(CteIndices.UsuarioEmail);
+            // Email, clave y nombre son de la persona (Acceso, TUR-2). Una persona está a lo sumo una vez
+            // en cada cuenta.
+            entity.HasOne(e => e.Acceso)
+                .WithMany()
+                .HasForeignKey(e => e.AccesoId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_Usuarios_Accesos");
+            entity.HasIndex(e => new { e.AccesoId, e.TenantId }).IsUnique()
+                .HasDatabaseName(CteIndices.UsuarioAccesoTenant);
 
             entity.HasOne<Tenant>()
                 .WithMany()

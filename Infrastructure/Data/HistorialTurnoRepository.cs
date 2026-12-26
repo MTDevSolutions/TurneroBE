@@ -9,7 +9,7 @@ public class HistorialTurnoRepository(TurneroContext context) : IHistorialTurnoR
 {
     public async Task<List<HistorialTurno>> ListarPorTurnoAsync(int turnoId, CancellationToken cancellationToken = default)
         => await context.HistorialesTurno.AsNoTracking()
-            .Include(h => h.Usuario)
+            .Include(h => h.Usuario).ThenInclude(u => u!.Acceso)
             .Where(h => h.TurnoId == turnoId)
             .OrderByDescending(h => h.Fecha)
             .ThenByDescending(h => h.Id)

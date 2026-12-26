@@ -41,7 +41,7 @@ public class TenantRepository(TurneroContext context) : ITenantRepository
         {
             // Carrera TOCTOU: otro alta con el mismo email commiteó entre el pre-check y este save.
             await transaction.RollbackAsync(cancellationToken);
-            throw AppException.Conflicto($"El email '{admin.Email}' ya está en uso.");
+            throw AppException.Conflicto($"El email '{admin.Acceso.Email}' ya está en uso.");
         }
 
         await transaction.CommitAsync(cancellationToken);
@@ -56,12 +56,14 @@ public class TenantRepository(TurneroContext context) : ITenantRepository
 
     public async Task<List<Usuario>> UsuariosAsync(int tenantId, CancellationToken cancellationToken = default)
         => await context.Usuarios.IgnoreQueryFilters().AsNoTracking()
+            .Include(u => u.Acceso)
             .Where(u => u.TenantId == tenantId)
-            .OrderBy(u => u.Nombre)
+            .OrderBy(u => u.Acceso.Nombre)
             .ToListAsync(cancellationToken);
 
     public async Task<Usuario?> UsuarioAsync(int tenantId, int usuarioId, CancellationToken cancellationToken = default)
         => await context.Usuarios.IgnoreQueryFilters()
+            .Include(u => u.Acceso)
             .FirstOrDefaultAsync(u => u.TenantId == tenantId && u.Id == usuarioId, cancellationToken);
 
     public async Task<List<PagoSuscripcion>> PagosAsync(int tenantId, CancellationToken cancellationToken = default)
@@ -78,8 +80,9 @@ public class TenantRepository(TurneroContext context) : ITenantRepository
     public void AgregarPago(PagoSuscripcion pago)
         => context.PagosSuscripcion.Add(pago);
 
+    // El email es de la persona (Acceso, TUR-2), único global.
     public async Task<bool> EmailUsuarioEnUsoAsync(string email, CancellationToken cancellationToken = default)
-        => await context.Usuarios.IgnoreQueryFilters().AnyAsync(u => u.Email.ToLower() == email.ToLower(), cancellationToken);
+        => await context.Accesos.AnyAsync(a => a.Email == email.ToLower(), cancellationToken);
 
     public async Task<TenantWhatsappInfo?> WhatsappInfoAsync(int tenantId, CancellationToken cancellationToken = default)
         => await context.Tenants.AsNoTracking()

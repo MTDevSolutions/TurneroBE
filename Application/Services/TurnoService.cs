@@ -173,7 +173,7 @@ public class TurnoService(
             Origen = h.Origen,
             Accion = h.Accion,
             Detalle = h.Detalle,
-            UsuarioNombre = h.Usuario?.Nombre
+            UsuarioNombre = h.Usuario?.Acceso?.Nombre
         }).ToList();
     }
 

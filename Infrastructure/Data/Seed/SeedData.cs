@@ -46,9 +46,13 @@ public static class SeedData
         IPasswordService passwordService,
         CancellationToken cancellationToken = default)
     {
-        // Tenant es plataforma (sin query filter). Si ya hay tenants, no re-sembrar.
+        // Tenant es plataforma (sin query filter). Si ya hay tenants, no re-sembrar; solo se suma (una vez)
+        // la persona con dos cuentas, para las bases que ya estaban sembradas antes de TUR-2.
         if (await context.Tenants.AnyAsync(cancellationToken))
+        {
+            await SembrarAccesoVariasCuentasAsync(context, passwordService, cancellationToken);
             return;
+        }
 
         var psico = new Tenant
         {
@@ -72,23 +76,64 @@ public static class SeedData
             new Configuracion { TenantId = fono.Id });
         await context.SaveChangesAsync(cancellationToken);
 
+        var ahora = DateTime.UtcNow;
         context.Usuarios.AddRange(
             new Usuario
             {
-                TenantId = psico.Id, SucursalId = consPsico.Id, Nombre = "Demo Psicología",
-                Email = "psico@demo.local", Rol = CteRoles.Admin, Celular = "5491100000001",
-                PasswordHash = passwordService.Encriptar("Demo1234!"), Activo = true
+                TenantId = psico.Id, SucursalId = consPsico.Id, Rol = CteRoles.Admin, Celular = "5491100000001",
+                Activo = true, AceptadoEn = ahora,
+                Acceso = NuevoAcceso("Demo Psicología", "psico@demo.local", passwordService, ahora)
             },
             new Usuario
             {
-                TenantId = fono.Id, SucursalId = consFono.Id, Nombre = "Demo Fonoaudiología",
-                Email = "fono@demo.local", Rol = CteRoles.Admin, Celular = "5493510000002",
-                PasswordHash = passwordService.Encriptar("Demo1234!"), Activo = true
+                TenantId = fono.Id, SucursalId = consFono.Id, Rol = CteRoles.Admin, Celular = "5493510000002",
+                Activo = true, AceptadoEn = ahora,
+                Acceso = NuevoAcceso("Demo Fonoaudiología", "fono@demo.local", passwordService, ahora)
             });
         await context.SaveChangesAsync(cancellationToken);
 
         await SembrarAgendaDemoAsync(context, psico.Id, consPsico.Id, cancellationToken);
+        await SembrarAccesoVariasCuentasAsync(context, passwordService, cancellationToken);
     }
+
+    /// <summary>Email de la persona demo que trabaja en las dos cuentas (TUR-2): prueba el selector de agenda.</summary>
+    public const string EmailDemoVariasCuentas = "ambas@demo.local";
+
+    /// <summary>
+    /// Una secretaria demo que trabaja en las dos cuentas de ejemplo, para probar el login con selector y el
+    /// cambio de agenda. Idempotente: si ya existe, no hace nada. Password "Demo1234!".
+    /// </summary>
+    private static async Task SembrarAccesoVariasCuentasAsync(TurneroContext context, IPasswordService passwordService, CancellationToken cancellationToken)
+    {
+        if (await context.Accesos.AnyAsync(a => a.Email == EmailDemoVariasCuentas, cancellationToken))
+            return;
+
+        var cuentas = await context.Tenants
+            .Where(t => t.Nombre == "Lic. Demo Psicología" || t.Nombre == "Lic. Demo Fonoaudiología")
+            .Select(t => t.Id)
+            .ToListAsync(cancellationToken);
+        if (cuentas.Count == 0)
+            return;
+
+        var ahora = DateTime.UtcNow;
+        var acceso = NuevoAcceso("Demo Secretaria", EmailDemoVariasCuentas, passwordService, ahora);
+        foreach (var tenantId in cuentas)
+        {
+            var sucursalId = await context.Sucursales.IgnoreQueryFilters()
+                .Where(s => s.TenantId == tenantId).OrderBy(s => s.Id).Select(s => s.Id).FirstAsync(cancellationToken);
+            context.Usuarios.Add(new Usuario
+            {
+                TenantId = tenantId, SucursalId = sucursalId, Rol = CteRoles.Secretaria, Activo = true,
+                AceptadoEn = ahora, Acceso = acceso
+            });
+        }
+        await context.SaveChangesAsync(cancellationToken);
+    }
+
+    private static Acceso NuevoAcceso(string nombre, string email, IPasswordService passwordService, DateTime ahora) => new()
+    {
+        Nombre = nombre, Email = email, PasswordHash = passwordService.Encriptar("Demo1234!"), Activo = true, FechaAlta = ahora
+    };
 
     /// <summary>
     /// Pacientes y una semana de turnos de ejemplo para la cuenta de psicología, alrededor de la

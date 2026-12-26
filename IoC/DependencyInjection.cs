@@ -43,6 +43,7 @@ public static class DependencyInjection
         // Auth: login de usuario de la cuenta
         services.AddScoped<IUsuarioRepository, UsuarioRepository>();
         services.AddScoped<AutenticacionUsuario>();
+        services.AddScoped<IAccesoRepository, AccesoRepository>();
 
         // Dominio: consultorios (sucursales)
         services.AddScoped<ISucursalRepository, SucursalRepository>();

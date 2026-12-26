@@ -2,42 +2,110 @@ using Application.Exceptions;
 using Application.Interfaces;
 using Application.Interfaces.Auth;
 using Domain.Entities;
-using Shared.Constantes;
 
 namespace Application.UseCases.Auth;
 
+/// <summary>Resultado del login: la persona y las cuentas en las que puede trabajar (activa y aceptada).</summary>
+public record ResultadoLogin(Acceso Acceso, List<CuentaDeAcceso> Cuentas)
+{
+    /// <summary>Una sola cuenta: se entra directo, como antes de TUR-2.</summary>
+    public CuentaDeAcceso? Unica => Cuentas.Count == 1 ? Cuentas[0] : null;
+}
+
 /// <summary>
-/// Valida las credenciales de un usuario de una cuenta. El email es único global,
-/// así que se busca sin contexto de tenant (IgnoreQueryFilters en el repo) y de él
-/// se deriva el tenant. Rechaza si el usuario está inactivo o el tenant no está activo.
+/// Login de las personas que trabajan en una o varias cuentas (TUR-2). El email es único global y
+/// pertenece al <see cref="Acceso"/>; de ahí salen sus cuentas. Con una sola se entra directo; con
+/// varias se elige (las suspendidas se ven pero no se pueden elegir). También cambia la propia clave.
 /// </summary>
 public class AutenticacionUsuario(
-    IUsuarioRepository usuarioRepository,
+    IAccesoRepository accesos,
+    IUsuarioRepository usuarios,
     IPasswordService passwordService,
-    ITenantEstadoService tenantEstadoService)
+    IUnitOfWork uow)
 {
-    public async Task<Usuario> ExecuteAsync(string email, string password, CancellationToken cancellationToken = default)
+    public const int LargoMinimoClave = 8;
+
+    public async Task<ResultadoLogin> LoginAsync(string email, string password, CancellationToken cancellationToken = default)
     {
-        var usuario = await usuarioRepository.GetByEmailParaLoginAsync((email ?? string.Empty).Trim().ToLowerInvariant(), cancellationToken);
-        if (usuario == null)
+        var acceso = await accesos.GetByEmailAsync(Normalizar(email), cancellationToken);
+        if (acceso is null)
         {
             passwordService.VerificarDummy(password);
             throw AppException.CredencialesInvalidas();
         }
 
-        // La password se verifica ANTES que cualquier otra condición del usuario: si el
-        // estado de la cuenta se chequeara primero, un 403 sin password válida delataría
-        // qué emails existen en el sistema (y salteando BCrypt también lo delataría el timing).
-        if (!passwordService.Verificar(password, usuario.PasswordHash))
+        // La password se verifica ANTES que cualquier otra condición: si el estado se chequeara primero,
+        // un 403 sin password válida delataría qué emails existen (y salteando BCrypt, también el timing).
+        if (!passwordService.Verificar(password, acceso.PasswordHash))
             throw AppException.CredencialesInvalidas();
-
-        if (!usuario.Activo)
+        if (!acceso.Activo)
             throw AppException.UsuarioInactivo();
 
-        var estado = await tenantEstadoService.ObtenerEstadoAsync(usuario.TenantId, cancellationToken);
-        if (!string.Equals(estado, CteEstadosTenant.Activo, StringComparison.OrdinalIgnoreCase))
+        var cuentas = (await usuarios.CuentasDeAccesoAsync(acceso.Id, cancellationToken))
+            .Where(c => c.Habilitada)
+            .OrderBy(c => c.Suspendida)
+            .ThenBy(c => c.TenantNombre)
+            .ToList();
+        if (cuentas.Count == 0)
+            throw AppException.UsuarioInactivo();
+
+        // Con una sola cuenta, o si todas están suspendidas, se avisa como siempre.
+        if (cuentas.All(c => c.Suspendida))
             throw AppException.TenantSuspendido();
 
-        return usuario;
+        return new ResultadoLogin(acceso, cuentas);
     }
+
+    /// <summary>Las cuentas en las que puede trabajar la persona (para el selector).</summary>
+    public async Task<List<CuentaDeAcceso>> CuentasAsync(int accesoId, CancellationToken cancellationToken = default)
+    {
+        await AccesoActivoAsync(accesoId, cancellationToken);
+        return (await usuarios.CuentasDeAccesoAsync(accesoId, cancellationToken))
+            .Where(c => c.Habilitada)
+            .OrderBy(c => c.Suspendida)
+            .ThenBy(c => c.TenantNombre)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Entrar a una cuenta (después del login con varias, o para cambiar de agenda). Solo una cuenta donde
+    /// la persona está activa y aceptada, y que no esté suspendida.
+    /// </summary>
+    public async Task<(Acceso Acceso, CuentaDeAcceso Cuenta)> ElegirCuentaAsync(int accesoId, int tenantId, CancellationToken cancellationToken = default)
+    {
+        var acceso = await AccesoActivoAsync(accesoId, cancellationToken);
+        var cuenta = (await usuarios.CuentasDeAccesoAsync(accesoId, cancellationToken))
+            .FirstOrDefault(c => c.TenantId == tenantId && c.Habilitada)
+            ?? throw AppException.SinPermiso("No tenés acceso a esa cuenta.");
+        if (cuenta.Suspendida)
+            throw AppException.TenantSuspendido();
+        return (acceso, cuenta);
+    }
+
+    public async Task CambiarClaveAsync(int accesoId, string actual, string nueva, CancellationToken cancellationToken = default)
+    {
+        var acceso = await AccesoActivoAsync(accesoId, cancellationToken);
+        if (!passwordService.Verificar(actual ?? string.Empty, acceso.PasswordHash))
+            throw AppException.Validacion("La clave actual no es correcta.");
+        if (string.IsNullOrWhiteSpace(nueva) || nueva.Length < LargoMinimoClave)
+            throw AppException.Validacion($"La clave nueva tiene que tener al menos {LargoMinimoClave} caracteres.");
+        if (nueva == actual)
+            throw AppException.Validacion("La clave nueva tiene que ser distinta de la actual.");
+
+        acceso.PasswordHash = passwordService.Encriptar(nueva);
+        acceso.DebeCambiarClave = false;
+        await uow.GuardarAsync(cancellationToken);
+    }
+
+    private async Task<Acceso> AccesoActivoAsync(int accesoId, CancellationToken cancellationToken)
+    {
+        var acceso = await accesos.GetByIdAsync(accesoId, cancellationToken)
+            ?? throw AppException.CredencialesInvalidas();
+        if (!acceso.Activo)
+            throw AppException.UsuarioInactivo();
+        return acceso;
+    }
+
+    /// <summary>El login busca en minúsculas y sin espacios.</summary>
+    public static string Normalizar(string? email) => (email ?? string.Empty).Trim().ToLowerInvariant();
 }
