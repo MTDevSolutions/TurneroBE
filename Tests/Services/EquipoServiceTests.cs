@@ -63,6 +63,7 @@ public class EquipoServiceTests
         Assert.NotNull(usuario.AceptadoEn);
         Assert.Equal("5491123456789", usuario.Celular);
         Assert.Equal(CteEquipo.Activa, r.Miembro.Estado);
+        Assert.True(r.Miembro.RecibeAvisos); // TUR-5: por defecto sí
         Assert.Equal(1, _uow.Guardados);
     }
 
@@ -211,10 +212,15 @@ public class EquipoServiceTests
     }
 
     [Fact]
-    public async Task El_celular_del_titular_no_puede_quedar_vacio()
+    public async Task El_titular_que_recibe_avisos_no_se_queda_sin_celular()
     {
         var ex = await Assert.ThrowsAsync<AppException>(() => Servicio().EditarAsync(TitularId, new EditarMiembroDto { Celular = " " }));
         Assert.Equal(400, ex.StatusCode);
+
+        // Si le deja los avisos a la secretaria, sí puede.
+        var sinAvisos = await Servicio().EditarAsync(TitularId, new EditarMiembroDto { Celular = null, RecibeAvisos = false });
+        Assert.False(sinAvisos.RecibeAvisos);
+        Assert.Null(sinAvisos.Celular);
 
         var sole = Secretaria();
         var editada = await Servicio().EditarAsync(sole.Id, new EditarMiembroDto { Celular = null });

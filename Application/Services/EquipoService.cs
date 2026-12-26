@@ -48,7 +48,7 @@ public class EquipoService(
         var email = AutenticacionUsuario.Normalizar(dto.Email);
         if (string.IsNullOrEmpty(email))
             throw AppException.Validacion("Falta el email.");
-        var celular = NormalizarCelular(dto.Celular);
+        var celular = AvisosUsuario.NormalizarCelular(dto.Celular);
         var ahora = reloj.GetUtcNow().UtcDateTime;
 
         var existente = await accesos.GetByEmailAsync(email, cancellationToken);
@@ -91,11 +91,7 @@ public class EquipoService(
     {
         ExigirTitular();
         var usuario = await Obtener(id, cancellationToken);
-        var celular = NormalizarCelular(dto.Celular);
-        // Al celular de la profesional le llegan las cancelaciones de los pacientes: no puede quedar vacío.
-        if (celular is null && usuario.Rol == CteRoles.Admin)
-            throw AppException.Validacion("El celular del titular es obligatorio: ahí le llegan las cancelaciones.");
-        usuario.Celular = celular;
+        AvisosUsuario.Aplicar(usuario, dto.Celular, dto.RecibeAvisos ?? usuario.RecibeAvisosWhatsapp);
         await uow.GuardarAsync(cancellationToken);
         return await MapearAsync(usuario, cancellationToken);
     }
@@ -173,6 +169,7 @@ public class EquipoService(
             SucursalId = consultorio.Id,
             Rol = CteRoles.Secretaria,
             Celular = celular,
+            RecibeAvisosWhatsapp = true, // decidido en TUR-5: por defecto sí, también para la secretaria
             Activo = true,
             AceptadoEn = aceptadoEn
         };
@@ -197,14 +194,6 @@ public class EquipoService(
             throw AppException.SinPermiso($"Solo se puede {accion} a alguien del equipo con rol secretaria.");
     }
 
-    private static string? NormalizarCelular(string? celular)
-    {
-        if (string.IsNullOrWhiteSpace(celular))
-            return null;
-        return TelefonoWhatsappHelper.Normalizar(celular)
-            ?? throw AppException.Validacion("El celular no es válido. Cargalo con código de área, sin 0 ni 15 (ej. 11 2345-6789).");
-    }
-
     private async Task<MiembroEquipoDto> MapearAsync(Usuario u, CancellationToken cancellationToken)
         => Mapear(u, (await usuarios.CantidadCuentasAsync([u.AccesoId], cancellationToken)).GetValueOrDefault(u.AccesoId, 1));
 
@@ -221,6 +210,7 @@ public class EquipoService(
             Email = u.Acceso.Email,
             Rol = u.Rol,
             Celular = u.Celular,
+            RecibeAvisos = u.RecibeAvisosWhatsapp,
             Estado = estado,
             EsYo = esYo,
             TieneOtrasCuentas = cuentas > 1,

@@ -43,6 +43,7 @@ public partial class TurneroContext
             entity.Property(e => e.Rol).IsRequired().HasMaxLength(30);
             entity.Property(e => e.Activo).HasDefaultValue(true);
             entity.Property(e => e.Celular).HasMaxLength(20);
+            entity.Property(e => e.RecibeAvisosWhatsapp).HasDefaultValue(true);
 
             // Email, clave y nombre son de la persona (Acceso, TUR-2). Una persona está a lo sumo una vez
             // en cada cuenta.

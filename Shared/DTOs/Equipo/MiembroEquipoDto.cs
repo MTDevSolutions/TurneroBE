@@ -14,6 +14,9 @@ public class MiembroEquipoDto
     public string Rol { get; set; } = null!;
     public string? Celular { get; set; }
 
+    /// <summary>Le llega el aviso de cancelación por WhatsApp (TUR-5). Sin celular no le llega igual.</summary>
+    public bool RecibeAvisos { get; set; }
+
     /// <summary>activa | desactivada | invitacion (ver CteEquipo).</summary>
     public string Estado { get; set; } = null!;
 
@@ -47,6 +50,9 @@ public class EditarMiembroDto
 {
     [MaxLength(30)]
     public string? Celular { get; set; }
+
+    /// <summary>Null = no cambia.</summary>
+    public bool? RecibeAvisos { get; set; }
 }
 
 /// <summary>Resultado de sumar a alguien: la clave temporal se muestra una sola vez.</summary>
