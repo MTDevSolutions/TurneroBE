@@ -11,8 +11,11 @@ public static class CteIndices
     /// <summary>Único entre no nulos: un teléfono del gateway pertenece a una sola cuenta.</summary>
     public const string TenantWhatsappTelefono = "UX_Tenants_WhatsappTelefonoId";
 
-    /// <summary>Email único global de usuario (identificador del login).</summary>
-    public const string UsuarioEmail = "IX_Usuarios_Email";
+    /// <summary>Email único global de la persona que entra (identificador del login, TUR-2).</summary>
+    public const string AccesoEmail = "UX_Accesos_Email";
+
+    /// <summary>Único (AccesoId, TenantId): una persona está a lo sumo una vez en cada cuenta.</summary>
+    public const string UsuarioAccesoTenant = "UX_Usuarios_AccesoId_TenantId";
 
     /// <summary>Único (TenantId, Celular): un celular identifica a un solo paciente de la cuenta.</summary>
     public const string PacienteCelular = "UX_Pacientes_TenantId_Celular";

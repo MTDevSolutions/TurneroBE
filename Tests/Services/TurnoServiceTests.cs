@@ -35,7 +35,10 @@ public class TurnoServiceTests
 
     private readonly NotaConsultaRepositoryFake _notas = new();
 
-    private TurnoService Servicio() => new(_turnos, _pacientes, _sucursales, _config, _avisos, _notas, _uow, _reloj);
+    private readonly HistorialTurnoRepositoryFake _historial = new();
+
+    private TurnoService Servicio() => new(_turnos, _pacientes, _sucursales, _config, _avisos, _notas, _historial,
+        new RegistroHistorialTurno(_historial, new SecurityContextServiceFake(10), _reloj), _uow, _reloj);
 
     private TurnoGuardarDto Dto(int hora, int minuto = 0, int? duracion = null, int? sucursalId = null, int dia = 2) => new()
     {
@@ -370,5 +373,106 @@ public class TurnoServiceTests
         var editado = await Servicio().ReprogramarAsync(creado.Id, dto);
 
         Assert.Equal(9, editado.SerieTurnoId);
+    }
+
+
+    // ---------- Historial del turno (TUR-4) ----------
+
+    [Fact]
+    public async Task Historial_el_alta_queda_a_nombre_de_quien_la_hizo()
+    {
+        var turno = await Servicio().CrearAsync(Dto(15));
+
+        var fila = Assert.Single(_historial.DelTurno(turno.Id));
+        Assert.Equal(CteHistorialTurno.Creado, fila.Accion);
+        Assert.Equal(CteHistorialTurno.OrigenUsuario, fila.Origen);
+        Assert.Equal(10, fila.UsuarioId);
+        Assert.Equal(Ahora.UtcDateTime, fila.Fecha);
+        Assert.Equal(10, _turnos.Turnos.Single().CreadoPorUsuarioId);
+    }
+
+    [Fact]
+    public async Task Historial_mover_un_turno_confirmado_anota_el_horario_y_que_vuelve_a_sin_confirmar()
+    {
+        var turno = await Servicio().CrearAsync(Dto(15));
+        await Servicio().CambiarEstadoAsync(turno.Id, new TurnoEstadoDto { Estado = CteEstadosTurno.Confirmado });
+
+        await Servicio().ReprogramarAsync(turno.Id, Dto(16, dia: 3));
+
+        var movido = _historial.DelTurno(turno.Id).Last();
+        Assert.Equal(CteHistorialTurno.Movido, movido.Accion);
+        Assert.Equal("del miércoles 2/12 15:00 a 15:45 al jueves 3/12 16:00 a 16:45 · vuelve a sin confirmar", movido.Detalle);
+    }
+
+    [Fact]
+    public async Task Historial_estirar_el_turno_anota_el_horario_sin_cambiar_el_estado()
+    {
+        var turno = await Servicio().CrearAsync(Dto(15));
+
+        await Servicio().ReprogramarAsync(turno.Id, Dto(15, duracion: 60));
+
+        var movido = _historial.DelTurno(turno.Id).Last();
+        Assert.Equal(CteHistorialTurno.Movido, movido.Accion);
+        Assert.Equal("miércoles 2/12: de 15:00 a 15:45 a 15:00 a 16:00", movido.Detalle);
+    }
+
+    [Fact]
+    public async Task Historial_confirmar_y_cancelar_anotan_el_cambio_y_el_motivo()
+    {
+        var turno = await Servicio().CrearAsync(Dto(15));
+
+        await Servicio().CambiarEstadoAsync(turno.Id, new TurnoEstadoDto { Estado = CteEstadosTurno.Confirmado });
+        await Servicio().CambiarEstadoAsync(turno.Id, new TurnoEstadoDto { Estado = CteEstadosTurno.Cancelado, Motivo = " Viaje " });
+
+        var filas = _historial.DelTurno(turno.Id);
+        Assert.Equal([CteHistorialTurno.Creado, CteHistorialTurno.Estado, CteHistorialTurno.Cancelado], filas.Select(f => f.Accion));
+        Assert.Equal("sin confirmar → confirmado", filas[1].Detalle);
+        Assert.Equal("Viaje", filas[2].Detalle);
+        Assert.All(filas, f => Assert.Equal(10, f.UsuarioId));
+    }
+
+    [Fact]
+    public async Task Historial_cambiar_de_paciente_anota_quien_era_y_quien_es()
+    {
+        var beto = _pacientes.Agregar("Beto", "Sosa", "5491198765432");
+        var turno = await Servicio().CrearAsync(Dto(15));
+        await Servicio().CambiarEstadoAsync(turno.Id, new TurnoEstadoDto { Estado = CteEstadosTurno.Confirmado });
+
+        var dto = Dto(15);
+        dto.PacienteId = beto.Id;
+        await Servicio().ReprogramarAsync(turno.Id, dto);
+
+        var editado = _historial.DelTurno(turno.Id).Last();
+        Assert.Equal(CteHistorialTurno.Editado, editado.Accion);
+        Assert.Equal("paciente: Ana Ruiz → Beto Sosa · vuelve a sin confirmar", editado.Detalle);
+    }
+
+    [Fact]
+    public async Task Historial_un_cambio_que_no_cambia_nada_no_deja_fila()
+    {
+        var turno = await Servicio().CrearAsync(Dto(15));
+
+        await Servicio().ReprogramarAsync(turno.Id, Dto(15));
+        await Servicio().CambiarEstadoAsync(turno.Id, new TurnoEstadoDto { Estado = CteEstadosTurno.Pendiente });
+
+        Assert.Single(_historial.DelTurno(turno.Id));
+    }
+
+    [Fact]
+    public async Task Historial_se_lista_del_mas_nuevo_al_mas_viejo()
+    {
+        var turno = await Servicio().CrearAsync(Dto(15));
+        await Servicio().CambiarEstadoAsync(turno.Id, new TurnoEstadoDto { Estado = CteEstadosTurno.Confirmado });
+
+        var lista = await Servicio().HistorialAsync(turno.Id);
+
+        Assert.Equal([CteHistorialTurno.Estado, CteHistorialTurno.Creado], lista.Select(h => h.Accion));
+    }
+
+    [Fact]
+    public async Task Historial_de_un_turno_que_no_existe_da_404()
+    {
+        var ex = await Assert.ThrowsAsync<AppException>(() => Servicio().HistorialAsync(99));
+        Assert.Equal(404, ex.StatusCode);
     }
 }

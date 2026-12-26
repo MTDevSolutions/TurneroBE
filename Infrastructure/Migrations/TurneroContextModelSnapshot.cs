@@ -24,6 +24,51 @@ namespace Infrastructure.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "unaccent");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Domain.Entities.Acceso", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<bool>("Activo")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("DebeCambiarClave")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTime>("FechaAlta")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasDefaultValueSql("now()");
+
+                    b.Property<string>("Nombre")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Accesos_Email");
+
+                    b.ToTable("Accesos", (string)null);
+                });
+
             modelBuilder.Entity("Domain.Entities.Configuracion", b =>
                 {
                     b.Property<int>("Id")
@@ -116,6 +161,52 @@ namespace Infrastructure.Migrations
                         .HasDatabaseName("UX_Feriados_Fecha_Nombre");
 
                     b.ToTable("Feriados");
+                });
+
+            modelBuilder.Entity("Domain.Entities.HistorialTurno", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Accion")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Detalle")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime>("Fecha")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Origen")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<int>("TenantId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("TurnoId")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("UsuarioId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TurnoId");
+
+                    b.HasIndex("UsuarioId");
+
+                    b.HasIndex("TenantId", "TurnoId", "Fecha")
+                        .HasDatabaseName("IX_HistorialesTurno_TenantId_TurnoId_Fecha");
+
+                    b.ToTable("HistorialesTurno", (string)null);
                 });
 
             modelBuilder.Entity("Domain.Entities.MensajeEntrante", b =>
@@ -751,6 +842,9 @@ namespace Infrastructure.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
+                    b.Property<int?>("CreadoPorUsuarioId")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Estado")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -803,6 +897,8 @@ namespace Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreadoPorUsuarioId");
+
                     b.HasIndex("PacienteId");
 
                     b.HasIndex("SucursalId");
@@ -829,6 +925,12 @@ namespace Infrastructure.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<int>("AccesoId")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("AceptadoEn")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("Activo")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -837,21 +939,6 @@ namespace Infrastructure.Migrations
                     b.Property<string>("Celular")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
-
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)");
-
-                    b.Property<string>("Nombre")
-                        .IsRequired()
-                        .HasMaxLength(150)
-                        .HasColumnType("character varying(150)");
-
-                    b.Property<string>("PasswordHash")
-                        .IsRequired()
-                        .HasMaxLength(255)
-                        .HasColumnType("character varying(255)");
 
                     b.Property<string>("Rol")
                         .IsRequired()
@@ -866,13 +953,13 @@ namespace Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Email")
-                        .IsUnique()
-                        .HasDatabaseName("IX_Usuarios_Email");
-
                     b.HasIndex("SucursalId");
 
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("AccesoId", "TenantId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_Usuarios_AccesoId_TenantId");
 
                     b.ToTable("Usuarios");
                 });
@@ -895,6 +982,33 @@ namespace Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("FK_DiasNoLaborables_Tenants");
+                });
+
+            modelBuilder.Entity("Domain.Entities.HistorialTurno", b =>
+                {
+                    b.HasOne("Domain.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_HistorialesTurno_Tenants");
+
+                    b.HasOne("Domain.Entities.Turno", "Turno")
+                        .WithMany()
+                        .HasForeignKey("TurnoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_HistorialesTurno_Turnos");
+
+                    b.HasOne("Domain.Entities.Usuario", "Usuario")
+                        .WithMany()
+                        .HasForeignKey("UsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_HistorialesTurno_Usuarios");
+
+                    b.Navigation("Turno");
+
+                    b.Navigation("Usuario");
                 });
 
             modelBuilder.Entity("Domain.Entities.MensajeEntrante", b =>
@@ -1051,6 +1165,12 @@ namespace Infrastructure.Migrations
 
             modelBuilder.Entity("Domain.Entities.Turno", b =>
                 {
+                    b.HasOne("Domain.Entities.Usuario", null)
+                        .WithMany()
+                        .HasForeignKey("CreadoPorUsuarioId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("FK_Turnos_Usuarios_CreadoPor");
+
                     b.HasOne("Domain.Entities.Paciente", "Paciente")
                         .WithMany()
                         .HasForeignKey("PacienteId")
@@ -1087,6 +1207,13 @@ namespace Infrastructure.Migrations
 
             modelBuilder.Entity("Domain.Entities.Usuario", b =>
                 {
+                    b.HasOne("Domain.Entities.Acceso", "Acceso")
+                        .WithMany()
+                        .HasForeignKey("AccesoId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("FK_Usuarios_Accesos");
+
                     b.HasOne("Domain.Entities.Sucursal", "Sucursal")
                         .WithMany()
                         .HasForeignKey("SucursalId")
@@ -1100,6 +1227,8 @@ namespace Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("FK_Usuarios_Tenants");
+
+                    b.Navigation("Acceso");
 
                     b.Navigation("Sucursal");
                 });

@@ -11,6 +11,7 @@ using Shared.Constantes;
 using Shared.Responses;
 using System.Security.Claims;
 using System.Text;
+using Web.Helpers;
 using Web.Middleware;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -151,12 +152,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         };
     });
 
-builder.Services.AddAuthorization(options =>
-{
-    // Plano plataforma vs plano negocio (según el claim tipo_acceso del JWT).
-    options.AddPolicy("Superadmin", p => p.RequireClaim(CteSeguridad.ClaimTipoAcceso, CteSeguridad.TipoAccesoPlataforma));
-    options.AddPolicy("Tenant", p => p.RequireClaim(CteSeguridad.ClaimTipoAcceso, CteSeguridad.TipoAccesoTenant));
-});
+// Plano plataforma vs plano negocio vs elegir cuenta (según el claim tipo_acceso del JWT).
+builder.Services.AddAuthorization(PoliticasAutorizacion.Configurar);
 
 var app = builder.Build();
 

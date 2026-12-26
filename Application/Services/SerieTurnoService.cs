@@ -24,6 +24,7 @@ public class SerieTurnoService(
     IAvisoTurnoService avisos,
     IMensajeWhatsappRepository mensajes,
     GeneradorSerieTurno generador,
+    RegistroHistorialTurno registro,
     ITenantContext tenantContext,
     IUnitOfWork uow,
     TimeProvider reloj) : ISerieTurnoService
@@ -95,6 +96,13 @@ public class SerieTurnoService(
         if (creados.Count == 0)
             throw AppException.Validacion("Todas las fechas caen en días sin atención: no quedó ningún turno para agendar.");
 
+        var frecuencia = serie.IntervaloSemanas == 1 ? "semanal" : "cada 2 semanas";
+        foreach (var t in creados)
+        {
+            t.CreadoPorUsuarioId = registro.UsuarioActual;
+            registro.Creado(t, CteHistorialTurno.OrigenUsuario, $"turno fijo {frecuencia}");
+        }
+
         await avisos.EncolarAsync(creados[0], CteMensajesWhatsapp.TipoAvisoSerie, cancellationToken);
 
         await uow.GuardarTraduciendoDuplicadoAsync(CteIndices.TurnoSinSolapamiento, TurnoService.MensajeSolapamiento, cancellationToken);
@@ -139,6 +147,11 @@ public class SerieTurnoService(
         {
             var nuevoInicio = CalendarioSerie.InicioDe(serie, t.SerieIndice!.Value);
             var nuevoFin = nuevoInicio.AddMinutes(serie.DuracionMinutos);
+            var inicioAntes = t.Inicio;
+            var finAntes = t.Fin;
+            var estadoAntes = t.Estado;
+            var sucursalAntes = t.Sucursal?.Nombre;
+            var sucursalIdAntes = t.SucursalId;
 
             if (await turnos.HaySolapamientoEnCuentaAsync(tenantId, nuevoInicio, nuevoFin, propios, cancellationToken))
             {
@@ -150,6 +163,7 @@ public class SerieTurnoService(
                 t.Estado = CteEstadosTurno.Cancelado;
                 t.CanceladoPor = CteEstadosTurno.CanceladoPorProfesional;
                 t.MotivoCancelacion = CteSeriesTurno.MotivoSuperposicion;
+                registro.Estado(t, estadoAntes, CteHistorialTurno.OrigenUsuario, "al cambiar el turno fijo");
                 await mensajes.DescartarPendientesDelTurnoAsync(t.Id, MotivoDescarte, cancellationToken);
                 superpuestas.Add(nuevoInicio);
                 continue;
@@ -172,6 +186,15 @@ public class SerieTurnoService(
             t.Sucursal = sucursal;
             t.Notas = serie.Notas;
             movidos.Add(t);
+
+            var extra = t.Estado != estadoAntes
+                ? $"turno fijo, este y los siguientes · vuelve a {RegistroHistorialTurno.Nombre(t.Estado)}"
+                : "turno fijo, este y los siguientes";
+            if (t.Inicio != inicioAntes || t.Fin != finAntes)
+                registro.Movido(t, inicioAntes, finAntes, CteHistorialTurno.OrigenUsuario, extra);
+            else if (t.SucursalId != sucursalIdAntes)
+                registro.Editado(t, $"consultorio: {sucursalAntes} → {sucursal.Nombre} · turno fijo, este y los siguientes",
+                    CteHistorialTurno.OrigenUsuario);
         }
 
         if (primeroConOtroHorario is not null)
@@ -194,9 +217,11 @@ public class SerieTurnoService(
         // Un solo aviso por la baja (el del primer turno cancelado), no uno por cada fecha.
         foreach (var t in cancelados)
         {
+            var estadoAntes = t.Estado;
             t.Estado = CteEstadosTurno.Cancelado;
             t.CanceladoPor = CteEstadosTurno.CanceladoPorProfesional;
             t.MotivoCancelacion = motivo;
+            registro.Estado(t, estadoAntes, CteHistorialTurno.OrigenUsuario, "se terminó el turno fijo");
             if (t != cancelados[0])
                 await mensajes.DescartarPendientesDelTurnoAsync(t.Id, MotivoDescarte, cancellationToken);
         }

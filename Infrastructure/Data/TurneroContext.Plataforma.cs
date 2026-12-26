@@ -13,6 +13,7 @@ public partial class TurneroContext
     public DbSet<Tenant> Tenants { get; set; } = null!;
     public DbSet<PagoSuscripcion> PagosSuscripcion { get; set; } = null!;
     public DbSet<Superadmin> Superadmins { get; set; } = null!;
+    public DbSet<Acceso> Accesos { get; set; } = null!;
 
     partial void OnModelCreatingPartial(ModelBuilder modelBuilder)
     {
@@ -62,11 +63,24 @@ public partial class TurneroContext
             entity.HasIndex(e => e.Email).IsUnique().HasDatabaseName("IX_Superadmins_Email");
         });
 
+        // Persona que entra (TUR-2): plataforma, sin tenant. Email único global.
+        modelBuilder.Entity<Acceso>(entity =>
+        {
+            entity.ToTable("Accesos");
+            entity.Property(e => e.Email).IsRequired().HasMaxLength(255);
+            entity.Property(e => e.PasswordHash).IsRequired().HasMaxLength(255);
+            entity.Property(e => e.Nombre).IsRequired().HasMaxLength(150);
+            entity.Property(e => e.Activo).HasDefaultValue(true);
+            entity.Property(e => e.FechaAlta).HasDefaultValueSql("now()");
+            entity.HasIndex(e => e.Email).IsUnique().HasDatabaseName(CteIndices.AccesoEmail);
+        });
+
         // Entidades de dominio (con tenant_id) — ver TurneroContext.Dominio.cs
         ConfigurarDominio(modelBuilder);
         ConfigurarWhatsapp(modelBuilder);
         ConfigurarNotas(modelBuilder);
         ConfigurarSeriesTurno(modelBuilder);
+        ConfigurarHistorialTurno(modelBuilder);
         ConfigurarFeriados(modelBuilder);
     }
 }

@@ -14,6 +14,7 @@ namespace Application.Services;
 public class ProcesadorSeriesTurno(
     ISerieTurnoRepository series,
     GeneradorSerieTurno generador,
+    RegistroHistorialTurno registro,
     IUnitOfWork uow,
     ILogger<ProcesadorSeriesTurno> logger)
 {
@@ -36,6 +37,8 @@ public class ProcesadorSeriesTurno(
             }
 
             var creados = await generador.GenerarAsync(serie, serie.TenantId, ahora, ahora, limite, [], cancellationToken);
+            foreach (var t in creados)
+                registro.Creado(t, CteHistorialTurno.OrigenSistema, "turno fijo: fecha agregada automáticamente");
             generados += await GuardarAsync(serie, creados.Count, cancellationToken);
         }
         return generados;

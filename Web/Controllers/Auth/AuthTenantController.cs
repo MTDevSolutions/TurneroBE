@@ -1,6 +1,8 @@
+using Application.Exceptions;
 using Application.Helpers;
 using Application.Interfaces;
 using Application.UseCases.Auth;
+using Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Shared.Constantes;
@@ -11,6 +13,11 @@ using Web.Helpers;
 
 namespace Web.Controllers.Auth;
 
+/// <summary>
+/// Login de las personas que trabajan en una o varias cuentas (TUR-2). Con una sola cuenta se entra
+/// directo, igual que antes. Con varias, el login devuelve las cuentas y un token corto de "elegir cuenta"
+/// que solo sirve para los endpoints de esta clase marcados con la policy <c>Acceso</c>.
+/// </summary>
 [ApiController]
 [Route("api/auth")]
 [Tags("Auth Tenant")]
@@ -18,47 +25,77 @@ public class AuthTenantController(
     AutenticacionUsuario autenticacion,
     JwtTokenGenerator jwtTokenGenerator,
     ITenantEstadoService tenantEstadoService,
-    IConfiguracionService configuracionService,
     IConfiguration configuration) : ControllerBase
 {
     [AllowAnonymous]
     [HttpPost("login")]
     [SwaggerOperation(Summary = "Login de usuario de la cuenta",
-        Description = "Valida credenciales (email único global) y emite un JWT con tenant_id y rol (tipo_acceso=tenant).")]
+        Description = "Valida credenciales (email único global). Con una sola cuenta emite el JWT de la cuenta (tenant_id y rol). " +
+                      "Con varias responde requiereElegirCuenta, la lista de cuentas (las suspendidas se ven pero no se eligen) " +
+                      "y un token de elegir cuenta de 10 minutos, que solo sirve para POST /api/auth/cuenta.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     public async Task<ActionResult<BaseResponse<UsuarioLoginResponseDto>>> Login([FromBody] UsuarioLoginDto dto, CancellationToken cancellationToken)
     {
-        var usuario = await autenticacion.ExecuteAsync(dto.Email, dto.Password, cancellationToken);
+        var resultado = await autenticacion.LoginAsync(dto.Email, dto.Password, cancellationToken);
+        if (resultado.Unica is { } unica)
+            return Ok(await EntrarAsync(resultado.Acceso, unica, resultado.Cuentas.Count, cancellationToken));
 
-        var minutos = configuration.GetValue("JwtSettings:ExpirationInMinutes", 120);
-        var expira = DateTimeOffset.UtcNow.AddMinutes(minutos);
-
-        var token = jwtTokenGenerator.GenerarToken(
-            usuario.Id, usuario.Email, usuario.Email, usuario.Nombre, usuario.Activo,
-            tenantId: usuario.TenantId, rol: usuario.Rol);
-
+        var acceso = resultado.Acceso;
+        var expira = DateTimeOffset.UtcNow.AddMinutes(CteSeguridad.MinutosSeleccion);
+        var token = jwtTokenGenerator.GenerarTokenSeleccion(acceso.Id, acceso.Email, acceso.Nombre);
         AuthCookies.Escribir(HttpContext, configuration, token, expira);
-
-        var versionAceptada = await tenantEstadoService.ObtenerVersionTerminosAsync(usuario.TenantId, cancellationToken);
 
         var response = new UsuarioLoginResponseDto
         {
             Token = token,
-            Nombre = usuario.Nombre,
-            Email = usuario.Email,
-            Rol = usuario.Rol,
-            TenantId = usuario.TenantId,
+            Nombre = acceso.Nombre,
+            Email = acceso.Email,
+            Rol = string.Empty,
             ExpiraEn = expira,
-            TerminosPendientes = versionAceptada != CteTerminos.VersionVigente,
-            ColorPrincipal = await configuracionService.ObtenerColorAsync(usuario.TenantId, cancellationToken)
+            ColorPrincipal = resultado.Cuentas[0].ColorPrincipal ?? CteColores.Rosa,
+            RequiereElegirCuenta = true,
+            Cuentas = resultado.Cuentas.Select(c => Mapear(c, actualTenantId: null)).ToList(),
+            CantidadCuentas = resultado.Cuentas.Count,
+            DebeCambiarClave = acceso.DebeCambiarClave
         };
-
-        return Ok(BaseResponse<UsuarioLoginResponseDto>.Ok(response, $"Bienvenido {usuario.Nombre}", true));
+        return Ok(BaseResponse<UsuarioLoginResponseDto>.Ok(response, $"Hola {acceso.Nombre}: elegí con qué agenda trabajás.", false));
     }
 
-    [Authorize(Policy = "Tenant")]
+    [Authorize(Policy = CteSeguridad.PolicyAcceso)]
+    [HttpGet("cuentas")]
+    [SwaggerOperation(Summary = "Mis cuentas", Description = "Las cuentas en las que trabaja la persona, para el selector de agenda. Marca la actual.")]
+    public async Task<ActionResult<BaseResponse<List<CuentaDto>>>> Cuentas(CancellationToken cancellationToken)
+    {
+        var cuentas = await autenticacion.CuentasAsync(AccesoId(), cancellationToken);
+        var actual = int.TryParse(User.FindFirst(CteSeguridad.ClaimTenantId)?.Value, out var t) ? t : (int?)null;
+        return Ok(BaseResponse<List<CuentaDto>>.Ok(cuentas.Select(c => Mapear(c, actual)).ToList()));
+    }
+
+    [Authorize(Policy = CteSeguridad.PolicyAcceso)]
+    [HttpPost("cuenta")]
+    [SwaggerOperation(Summary = "Elegir o cambiar de cuenta",
+        Description = "Emite el JWT de esa cuenta sin volver a pedir la clave. Solo cuentas donde la persona está activa y aceptada; " +
+                      "403 si no es suya o está suspendida.")]
+    public async Task<ActionResult<BaseResponse<UsuarioLoginResponseDto>>> ElegirCuenta([FromBody] ElegirCuentaDto dto, CancellationToken cancellationToken)
+    {
+        var accesoId = AccesoId();
+        var (acceso, cuenta) = await autenticacion.ElegirCuentaAsync(accesoId, dto.TenantId, cancellationToken);
+        var cantidad = (await autenticacion.CuentasAsync(accesoId, cancellationToken)).Count;
+        return Ok(await EntrarAsync(acceso, cuenta, cantidad, cancellationToken));
+    }
+
+    [Authorize(Policy = CteSeguridad.PolicyAcceso)]
+    [HttpPut("clave")]
+    [SwaggerOperation(Summary = "Cambiar mi clave", Description = "Pide la clave actual. Vale para todas las cuentas de la persona.")]
+    public async Task<ActionResult<BaseResponse<string>>> CambiarClave([FromBody] CambiarClaveDto dto, CancellationToken cancellationToken)
+    {
+        await autenticacion.CambiarClaveAsync(AccesoId(), dto.Actual, dto.Nueva, cancellationToken);
+        return Ok(BaseResponse<string>.Ok(null, "Clave actualizada.", true));
+    }
+
+    [Authorize(Policy = CteSeguridad.PolicyAcceso)]
     [HttpPost("logout")]
     [SwaggerOperation(Summary = "Logout", Description = "Expira las cookies access_token y csrf_token.")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -67,4 +104,43 @@ public class AuthTenantController(
         AuthCookies.Borrar(HttpContext, configuration);
         return Ok(BaseResponse<string>.Ok(null, "Sesión cerrada", true));
     }
+
+    private async Task<BaseResponse<UsuarioLoginResponseDto>> EntrarAsync(Acceso acceso, CuentaDeAcceso cuenta, int cantidadCuentas, CancellationToken cancellationToken)
+    {
+        var expira = DateTimeOffset.UtcNow.AddMinutes(jwtTokenGenerator.MinutosCuenta);
+        var token = jwtTokenGenerator.GenerarTokenCuenta(cuenta.UsuarioId, acceso.Id, acceso.Email, acceso.Nombre, cuenta.TenantId, cuenta.Rol);
+        AuthCookies.Escribir(HttpContext, configuration, token, expira);
+
+        var versionAceptada = await tenantEstadoService.ObtenerVersionTerminosAsync(cuenta.TenantId, cancellationToken);
+        var response = new UsuarioLoginResponseDto
+        {
+            Token = token,
+            Nombre = acceso.Nombre,
+            Email = acceso.Email,
+            Rol = cuenta.Rol,
+            TenantId = cuenta.TenantId,
+            ExpiraEn = expira,
+            TerminosPendientes = versionAceptada != CteTerminos.VersionVigente,
+            ColorPrincipal = cuenta.ColorPrincipal ?? CteColores.Rosa,
+            CantidadCuentas = cantidadCuentas,
+            DebeCambiarClave = acceso.DebeCambiarClave
+        };
+        return BaseResponse<UsuarioLoginResponseDto>.Ok(response, $"Bienvenido {acceso.Nombre}", true);
+    }
+
+    private int AccesoId()
+        => int.TryParse(User.FindFirst(CteSeguridad.ClaimAccesoId)?.Value, out var id) && id > 0
+            ? id
+            : throw AppException.CredencialesInvalidas();
+
+    private static CuentaDto Mapear(CuentaDeAcceso c, int? actualTenantId) => new()
+    {
+        TenantId = c.TenantId,
+        Nombre = c.TenantNombre,
+        Especialidad = c.Especialidad,
+        Rol = c.Rol,
+        Suspendida = c.Suspendida,
+        ColorPrincipal = c.ColorPrincipal ?? CteColores.Rosa,
+        Actual = c.TenantId == actualTenantId
+    };
 }

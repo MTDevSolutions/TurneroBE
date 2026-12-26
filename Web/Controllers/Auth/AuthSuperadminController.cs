@@ -32,8 +32,7 @@ public class AuthSuperadminController(
         var minutos = configuration.GetValue("JwtSettings:ExpirationInMinutes", 120);
         var expira = DateTimeOffset.UtcNow.AddMinutes(minutos);
 
-        var token = jwtTokenGenerator.GenerarToken(
-            superadmin.Id, superadmin.Email, superadmin.Email, superadmin.Nombre, habilitado: true);
+        var token = jwtTokenGenerator.GenerarTokenSuperadmin(superadmin.Id, superadmin.Email, superadmin.Nombre);
 
         AuthCookies.Escribir(HttpContext, configuration, token, expira);
 
