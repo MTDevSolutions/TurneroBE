@@ -2,6 +2,7 @@ using Application.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Shared.DTOs.NotaConsulta;
+using Shared.Constantes;
 using Shared.Responses;
 using Swashbuckle.AspNetCore.Annotations;
 
@@ -14,6 +15,7 @@ namespace Web.Controllers;
 [ApiController]
 [Route("api")]
 [Authorize(Policy = "Tenant")]
+[Authorize(Policy = CteSeguridad.PolicyAdminCuenta)]
 [Tags("Notas de consulta")]
 public class NotaConsultaController(INotaConsultaService notaService) : ControllerBase
 {

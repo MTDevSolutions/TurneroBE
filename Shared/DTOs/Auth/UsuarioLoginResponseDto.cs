@@ -27,6 +27,9 @@ public class UsuarioLoginResponseDto
     /// <summary>Las cuentas para elegir, cuando <see cref="RequiereElegirCuenta"/>. Null si no.</summary>
     public List<CuentaDto>? Cuentas { get; set; }
 
+    /// <summary>Invitaciones pendientes (TUR-3). Si hay, el login pasa por el selector aunque haya una sola cuenta.</summary>
+    public List<InvitacionDto>? Invitaciones { get; set; }
+
     /// <summary>En cuántas cuentas puede trabajar: con más de una, el front muestra el selector.</summary>
     public int CantidadCuentas { get; set; }
 

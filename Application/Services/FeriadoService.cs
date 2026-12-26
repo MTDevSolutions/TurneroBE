@@ -1,6 +1,5 @@
 using Application.Exceptions;
 using Application.Interfaces;
-using Application.UseCases.Security_Context;
 using Domain.Entities;
 using Shared.Constantes;
 using Shared.DTOs.Feriado;
@@ -9,11 +8,10 @@ namespace Application.Services;
 
 /// <summary>
 /// Días sin atención de la agenda: los feriados nacionales (iguales para todas las cuentas) más los días
-/// propios que marca la profesional. Solo el titular (rol admin) agrega o quita días propios.
+/// propios de la cuenta, que los marca el titular o la secretaria (TUR-3: es parte de manejar la agenda).
 /// </summary>
 public class FeriadoService(
     IFeriadoRepository feriados,
-    ITenantContext tenantContext,
     IUnitOfWork uow) : IFeriadoService
 {
     public async Task<List<FeriadoDto>> ListarAsync(DateOnly desde, DateOnly hasta, CancellationToken cancellationToken = default)
@@ -34,7 +32,6 @@ public class FeriadoService(
 
     public async Task<FeriadoDto> AgregarPropioAsync(DiaNoLaborableGuardarDto dto, CancellationToken cancellationToken = default)
     {
-        ExigirTitular();
         var motivo = (dto.Motivo ?? string.Empty).Trim();
         if (motivo.Length == 0)
             throw AppException.Validacion("Contanos el motivo (por ejemplo, Vacaciones).");
@@ -51,16 +48,9 @@ public class FeriadoService(
 
     public async Task QuitarPropioAsync(int id, CancellationToken cancellationToken = default)
     {
-        ExigirTitular();
         var dia = await feriados.GetPropioAsync(id, cancellationToken) ?? throw AppException.RegistroNoExiste();
         feriados.QuitarPropio(dia);
         await uow.GuardarAsync(cancellationToken);
-    }
-
-    private void ExigirTitular()
-    {
-        if (tenantContext.Rol != CteRoles.Admin)
-            throw AppException.SinPermiso("Solo el titular de la cuenta puede marcar días sin atención.");
     }
 
     private static FeriadoDto Mapear(DiaNoLaborable d) => new()

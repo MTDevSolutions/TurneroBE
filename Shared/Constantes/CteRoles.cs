@@ -6,6 +6,6 @@ public static class CteRoles
     /// <summary>El profesional dueño de la cuenta.</summary>
     public const string Admin = "admin";
 
-    /// <summary>Reservado para una etapa posterior: maneja la agenda, no la cuenta.</summary>
+    /// <summary>Maneja la agenda, los pacientes y el QR del WhatsApp, no la cuenta (TUR-3). La suma la profesional.</summary>
     public const string Secretaria = "secretaria";
 }
