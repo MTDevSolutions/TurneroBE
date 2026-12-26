@@ -40,7 +40,7 @@ public class TenantRepositoryFake : ITenantRepository
     public List<Usuario> Usuarios { get; } = [];
 
     public Task<List<Usuario>> UsuariosAsync(int tenantId, CancellationToken cancellationToken = default)
-        => Task.FromResult(Usuarios.Where(u => u.TenantId == tenantId).OrderBy(u => u.Nombre).ToList());
+        => Task.FromResult(Usuarios.Where(u => u.TenantId == tenantId).OrderBy(u => u.Acceso.Nombre).ToList());
 
     public Task<Usuario?> UsuarioAsync(int tenantId, int usuarioId, CancellationToken cancellationToken = default)
         => Task.FromResult(Usuarios.FirstOrDefault(u => u.TenantId == tenantId && u.Id == usuarioId));

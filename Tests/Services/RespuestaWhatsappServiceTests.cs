@@ -43,12 +43,15 @@ public class RespuestaWhatsappServiceTests
             Estado = CteEstadosTurno.Pendiente,
         };
         _datos.Turnos.Add(_turno);
-        _datos.Usuarios.Add(new Usuario { Id = 1, TenantId = 1, Rol = CteRoles.Admin, Activo = true, Celular = "5491199998888", Nombre = "Laura", Email = "l@x", PasswordHash = "x" });
+        _datos.Usuarios.Add(new Usuario { Id = 1, TenantId = 1, Rol = CteRoles.Admin, Activo = true, Celular = "5491199998888", Acceso = new Acceso { Nombre = "Laura", Email = "l@x", PasswordHash = "x" } });
     }
+
+    private readonly HistorialTurnoRepositoryFake _historial = new();
 
     private RespuestaWhatsappService Servicio(string secreto = "s3cr3to") => new(
         Options.Create(new WhatsappGatewaySettings { WebhookSecret = secreto }),
-        _tenants, _datos, _entrantes, _salientes, _plantillas, _uow, new RelojFake(Ahora),
+        _tenants, _datos, _entrantes, _salientes, _plantillas,
+        new RegistroHistorialTurno(_historial, new SecurityContextServiceFake(0), new RelojFake(Ahora)), _uow, new RelojFake(Ahora),
         NullLogger<RespuestaWhatsappService>.Instance);
 
     private WebhookEntranteDto Mensaje(string texto, string etiqueta = "1", string numero = Celular, long? id = null) => new()
@@ -230,5 +233,40 @@ public class RespuestaWhatsappServiceTests
 
         Assert.Equal(CteEstadosTurno.Pendiente, _turno.Estado);
         Assert.Empty(_entrantes.Mensajes);
+    }
+
+
+    // ---------- Historial del turno (TUR-4) ----------
+
+    [Fact]
+    public async Task Historial_el_si_queda_como_respuesta_del_paciente()
+    {
+        await Servicio().ProcesarAsync(Mensaje("Sí, ahí estaré"));
+
+        var fila = Assert.Single(_historial.DelTurno(_turno.Id));
+        Assert.Equal(CteHistorialTurno.Estado, fila.Accion);
+        Assert.Equal(CteHistorialTurno.OrigenPaciente, fila.Origen);
+        Assert.Null(fila.UsuarioId);
+        Assert.Equal(1, fila.TenantId); // el webhook no tiene cuenta en contexto: va explícita
+        Assert.Equal("sin confirmar → confirmado · respondió por WhatsApp: «Sí, ahí estaré»", fila.Detalle);
+    }
+
+    [Fact]
+    public async Task Historial_el_no_queda_como_cancelacion_del_paciente()
+    {
+        await Servicio().ProcesarAsync(Mensaje("No puedo, perdón"));
+
+        var fila = Assert.Single(_historial.DelTurno(_turno.Id));
+        Assert.Equal(CteHistorialTurno.Cancelado, fila.Accion);
+        Assert.Equal(CteHistorialTurno.OrigenPaciente, fila.Origen);
+        Assert.EndsWith("respondió por WhatsApp: «No puedo, perdón»", fila.Detalle);
+    }
+
+    [Fact]
+    public async Task Historial_un_mensaje_que_no_se_entiende_no_deja_fila()
+    {
+        await Servicio().ProcesarAsync(Mensaje("¿Puedo llevar a mi hija?"));
+
+        Assert.Empty(_historial.Filas);
     }
 }

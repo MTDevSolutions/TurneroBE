@@ -231,8 +231,8 @@ public class TenantAdminServicePlataformaTests
     {
         Cuenta();
         Cuenta(6);
-        _repo.Usuarios.Add(new Usuario { Id = 1, TenantId = 5, Nombre = "Ana", Email = "ana@x.com", Rol = CteRoles.Admin });
-        _repo.Usuarios.Add(new Usuario { Id = 2, TenantId = 6, Nombre = "Otra", Email = "otra@x.com", Rol = CteRoles.Admin });
+        _repo.Usuarios.Add(new Usuario { Id = 1, TenantId = 5, Rol = CteRoles.Admin, Acceso = new Acceso { Nombre = "Ana", Email = "ana@x.com", PasswordHash = "h" } });
+        _repo.Usuarios.Add(new Usuario { Id = 2, TenantId = 6, Rol = CteRoles.Admin, Acceso = new Acceso { Nombre = "Otra", Email = "otra@x.com", PasswordHash = "h" } });
         _repo.AgregarPago(new PagoSuscripcion { Id = 1, TenantId = 5, PeriodoHasta = Dia(2026, 11, 30) });
         _repo.AgregarPago(new PagoSuscripcion { Id = 2, TenantId = 5, PeriodoHasta = Dia(2026, 12, 31) });
 
@@ -246,19 +246,19 @@ public class TenantAdminServicePlataformaTests
     [Fact]
     public async Task Resetear_clave_cambia_el_hash_del_usuario_de_esa_cuenta()
     {
-        var ana = new Usuario { Id = 1, TenantId = 5, Nombre = "Ana", Email = "a@x.com", Rol = CteRoles.Admin, PasswordHash = "viejo" };
+        var ana = new Usuario { Id = 1, TenantId = 5, Rol = CteRoles.Admin, Acceso = new Acceso { Nombre = "Ana", Email = "a@x.com", PasswordHash = "viejo" } };
         _repo.Usuarios.Add(ana);
 
         await Servicio().ResetearClaveAsync(5, 1, "NuevaClave1");
 
-        Assert.Equal(PasswordServiceFake.Hash("NuevaClave1"), ana.PasswordHash);
+        Assert.Equal(PasswordServiceFake.Hash("NuevaClave1"), ana.Acceso.PasswordHash);
         Assert.Equal(1, _uow.Guardados);
     }
 
     [Fact]
     public async Task Resetear_clave_de_un_usuario_de_otra_cuenta_da_404()
     {
-        _repo.Usuarios.Add(new Usuario { Id = 1, TenantId = 6, Nombre = "Otra", Email = "o@x.com", Rol = CteRoles.Admin, PasswordHash = "h" });
+        _repo.Usuarios.Add(new Usuario { Id = 1, TenantId = 6, Rol = CteRoles.Admin, Acceso = new Acceso { Nombre = "Otra", Email = "o@x.com", PasswordHash = "h" } });
 
         var ex = await Assert.ThrowsAsync<AppException>(() => Servicio().ResetearClaveAsync(5, 1, "NuevaClave1"));
 
@@ -270,12 +270,12 @@ public class TenantAdminServicePlataformaTests
     [Fact]
     public async Task Cambiar_email_guarda_el_nuevo_y_lo_devuelve()
     {
-        var ana = new Usuario { Id = 1, TenantId = 5, Nombre = "Ana", Email = "vieja@x.com", Rol = CteRoles.Admin };
+        var ana = new Usuario { Id = 1, TenantId = 5, Rol = CteRoles.Admin, Acceso = new Acceso { Nombre = "Ana", Email = "vieja@x.com", PasswordHash = "h" } };
         _repo.Usuarios.Add(ana);
 
         var dto = await Servicio().CambiarEmailUsuarioAsync(5, 1, "  Nueva@X.com ");
 
-        Assert.Equal("nueva@x.com", ana.Email);
+        Assert.Equal("nueva@x.com", ana.Acceso.Email);
         Assert.Equal("nueva@x.com", dto.Email);
         Assert.Equal(1, _uow.Guardados);
     }
@@ -283,7 +283,7 @@ public class TenantAdminServicePlataformaTests
     [Fact]
     public async Task Cambiar_email_a_uno_en_uso_da_409_y_no_guarda()
     {
-        _repo.Usuarios.Add(new Usuario { Id = 1, TenantId = 5, Nombre = "Ana", Email = "vieja@x.com", Rol = CteRoles.Admin });
+        _repo.Usuarios.Add(new Usuario { Id = 1, TenantId = 5, Rol = CteRoles.Admin, Acceso = new Acceso { Nombre = "Ana", Email = "vieja@x.com", PasswordHash = "h" } });
         _repo.EmailsEnUso.Add("nueva@x.com");
 
         var ex = await Assert.ThrowsAsync<AppException>(() => Servicio().CambiarEmailUsuarioAsync(5, 1, "  Nueva@X.com "));
@@ -295,7 +295,7 @@ public class TenantAdminServicePlataformaTests
     [Fact]
     public async Task Cambiar_email_de_un_usuario_de_otro_tenant_da_404()
     {
-        _repo.Usuarios.Add(new Usuario { Id = 1, TenantId = 6, Nombre = "Otra", Email = "otra@x.com", Rol = CteRoles.Admin });
+        _repo.Usuarios.Add(new Usuario { Id = 1, TenantId = 6, Rol = CteRoles.Admin, Acceso = new Acceso { Nombre = "Otra", Email = "otra@x.com", PasswordHash = "h" } });
 
         var ex = await Assert.ThrowsAsync<AppException>(() => Servicio().CambiarEmailUsuarioAsync(5, 1, "nueva@x.com"));
 

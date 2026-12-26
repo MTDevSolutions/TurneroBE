@@ -25,6 +25,7 @@ public class RespuestaWhatsappService(
     IMensajeEntranteRepository entrantes,
     IMensajeWhatsappRepository salientes,
     IPlantillaMensajeRepository plantillas,
+    RegistroHistorialTurno registro,
     IUnitOfWork uow,
     TimeProvider reloj,
     ILogger<RespuestaWhatsappService> logger) : IRespuestaWhatsappService
@@ -136,16 +137,21 @@ public class RespuestaWhatsappService(
             case IntencionRespuesta.Confirmar:
                 entrante.TurnoId = turno.Id;
                 if (turno.Estado == CteEstadosTurno.Pendiente)
+                {
                     turno.Estado = CteEstadosTurno.Confirmado;
+                    registro.Estado(turno, CteEstadosTurno.Pendiente, CteHistorialTurno.OrigenPaciente, Respondio(entrante.Texto));
+                }
                 Responder(tenantId, turno, CteMensajesWhatsapp.TipoConfirmacionRecibida, turno.Paciente.Celular,
                     Texto(CtePlantillasMensaje.ConfirmacionRecibida), ahora);
                 return CteRespuestasWhatsapp.Confirmo;
 
             case IntencionRespuesta.Cancelar:
                 entrante.TurnoId = turno.Id;
+                var estadoAntes = turno.Estado;
                 turno.Estado = CteEstadosTurno.Cancelado;
                 turno.CanceladoPor = CteEstadosTurno.CanceladoPorPaciente;
                 turno.MotivoCancelacion = MotivoCancelacion;
+                registro.Estado(turno, estadoAntes, CteHistorialTurno.OrigenPaciente, Respondio(entrante.Texto));
                 Responder(tenantId, turno, CteMensajesWhatsapp.TipoCancelacionRecibida, turno.Paciente.Celular,
                     Texto(CtePlantillasMensaje.CancelacionRecibida), ahora);
 
@@ -159,6 +165,14 @@ public class RespuestaWhatsappService(
                 entrante.TurnoId = turno.Id;
                 return CteRespuestasWhatsapp.NoEntendido;
         }
+    }
+
+    // "respondió por WhatsApp: «Sí, ahí estaré»" (recortado: el texto completo queda en MensajesEntrantes).
+    private static string Respondio(string? texto)
+    {
+        var limpio = (texto ?? string.Empty).Trim().ReplaceLineEndings(" ");
+        if (limpio.Length > 60) limpio = limpio[..59] + "…";
+        return $"respondió por WhatsApp: «{limpio}»";
     }
 
     private void Responder(int tenantId, Turno turno, string tipo, string destino, string texto, DateTime ahora)

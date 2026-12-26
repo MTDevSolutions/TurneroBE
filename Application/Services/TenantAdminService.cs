@@ -48,14 +48,22 @@ public class TenantAdminService(
             Activa = true
         };
 
+        // La persona (email y clave) y su lugar en esta cuenta (TUR-2). El alta con un email que ya existe
+        // sigue dando 409; sumar a alguien que ya trabaja en otra cuenta es la invitación de TUR-3.
         var admin = new Usuario
         {
-            Nombre = dto.AdminNombre.Trim(),
-            Email = email,
+            Acceso = new Acceso
+            {
+                Nombre = dto.AdminNombre.Trim(),
+                Email = email,
+                PasswordHash = passwordService.Encriptar(dto.AdminPassword),
+                Activo = true,
+                FechaAlta = Ahora()
+            },
             Rol = CteRoles.Admin,
-            PasswordHash = passwordService.Encriptar(dto.AdminPassword),
             Celular = celular,
-            Activo = true
+            Activo = true,
+            AceptadoEn = Ahora()
         };
 
         await repository.CrearConAdminAsync(tenant, consultorio, admin, new Configuracion(), cancellationToken);
@@ -196,7 +204,8 @@ public class TenantAdminService(
         var usuario = await repository.UsuarioAsync(id, usuarioId, cancellationToken)
             ?? throw AppException.RegistroNoExiste();
 
-        usuario.PasswordHash = passwordService.Encriptar(nuevaPassword);
+        // La clave es de la persona (TUR-2): vale para todas sus cuentas.
+        usuario.Acceso.PasswordHash = passwordService.Encriptar(nuevaPassword);
         await uow.GuardarAsync(cancellationToken);
     }
 
@@ -210,21 +219,22 @@ public class TenantAdminService(
         var usuario = await repository.UsuarioAsync(id, usuarioId, cancellationToken)
             ?? throw AppException.RegistroNoExiste();
 
-        if (usuario.Email != email)
+        // El email es de la persona (TUR-2): cambia el login de todas sus cuentas.
+        if (usuario.Acceso.Email != email)
         {
             if (await repository.EmailUsuarioEnUsoAsync(email, cancellationToken))
                 throw AppException.Conflicto($"El email '{email}' ya está en uso.");
 
-            usuario.Email = email;
+            usuario.Acceso.Email = email;
             // El índice único cubre la carrera entre el chequeo y el guardado.
-            await uow.GuardarTraduciendoDuplicadoAsync(CteIndices.UsuarioEmail, $"El email '{email}' ya está en uso.", cancellationToken);
+            await uow.GuardarTraduciendoDuplicadoAsync(CteIndices.AccesoEmail, $"El email '{email}' ya está en uso.", cancellationToken);
         }
 
         return new TenantUsuarioDto
         {
             Id = usuario.Id,
-            Nombre = usuario.Nombre,
-            Email = usuario.Email,
+            Nombre = usuario.Acceso.Nombre,
+            Email = usuario.Acceso.Email,
             Rol = usuario.Rol,
             Activo = usuario.Activo
         };
@@ -308,8 +318,8 @@ public class TenantAdminService(
         detalle.Usuarios = (await repository.UsuariosAsync(t.Id, cancellationToken)).Select(u => new TenantUsuarioDto
         {
             Id = u.Id,
-            Nombre = u.Nombre,
-            Email = u.Email,
+            Nombre = u.Acceso.Nombre,
+            Email = u.Acceso.Email,
             Rol = u.Rol,
             Activo = u.Activo
         }).ToList();

@@ -37,8 +37,12 @@ public class SerieTurnoServiceTests
         _sucursales.Agregar("Palermo");
     }
 
+    private readonly HistorialTurnoRepositoryFake _historial = new();
+
+    private RegistroHistorialTurno Registro(int usuarioId = 10) => new(_historial, new SecurityContextServiceFake(usuarioId), _reloj);
+
     private SerieTurnoService Servicio() => new(_series, _turnos, _pacientes, _sucursales, _config, _avisos, _mensajes,
-        new GeneradorSerieTurno(_turnos, _feriados), new TenantContextFake(Cuenta), _uow, _reloj);
+        new GeneradorSerieTurno(_turnos, _feriados), Registro(), new TenantContextFake(Cuenta), _uow, _reloj);
 
     // Miércoles 2/12/2026 a las 17:00 de Argentina.
     private SerieTurnoCrearDto Dto(int intervalo = 1, DateOnly? hasta = null, int? cantidad = null, int hora = 17,
@@ -256,7 +260,7 @@ public class SerieTurnoServiceTests
         _series.Series[0].TenantId = Cuenta;
 
         // Una semana después entra una repetición más (la 9na, 27/1).
-        var procesador = new ProcesadorSeriesTurno(_series, new GeneradorSerieTurno(_turnos, _feriados), _uow,
+        var procesador = new ProcesadorSeriesTurno(_series, new GeneradorSerieTurno(_turnos, _feriados), Registro(usuarioId: 0), _uow,
             NullLogger<ProcesadorSeriesTurno>.Instance);
         var generados = await procesador.ProcesarAsync(Ahora.UtcDateTime.AddDays(7), CancellationToken.None);
 
@@ -275,7 +279,7 @@ public class SerieTurnoServiceTests
         await Servicio().CrearAsync(Dto());
         _ana.Activo = false;
 
-        var procesador = new ProcesadorSeriesTurno(_series, new GeneradorSerieTurno(_turnos, _feriados), _uow,
+        var procesador = new ProcesadorSeriesTurno(_series, new GeneradorSerieTurno(_turnos, _feriados), Registro(usuarioId: 0), _uow,
             NullLogger<ProcesadorSeriesTurno>.Instance);
         await procesador.ProcesarAsync(Ahora.UtcDateTime.AddDays(7), CancellationToken.None);
 
@@ -313,11 +317,80 @@ public class SerieTurnoServiceTests
         await Servicio().CrearAsync(Dto(saltearFeriados: true));
         _feriados.Feriados.Add(new Feriado { Fecha = new DateOnly(2027, 1, 27), Nombre = "Feriado de prueba", Tipo = "puente" });
 
-        var procesador = new ProcesadorSeriesTurno(_series, new GeneradorSerieTurno(_turnos, _feriados), _uow,
+        var procesador = new ProcesadorSeriesTurno(_series, new GeneradorSerieTurno(_turnos, _feriados), Registro(usuarioId: 0), _uow,
             NullLogger<ProcesadorSeriesTurno>.Instance);
         await procesador.ProcesarAsync(Ahora.UtcDateTime.AddDays(7), CancellationToken.None);
 
         Assert.Equal(8, _turnos.Turnos.Count); // la del 27/1 se salteó
         Assert.Equal(9, _series.Series[0].ProximoIndice);
+    }
+
+
+    // ---------- Historial del turno (TUR-4) ----------
+
+    [Fact]
+    public async Task Historial_cada_fecha_del_turno_fijo_queda_creada_por_la_profesional()
+    {
+        await Servicio().CrearAsync(Dto(cantidad: 3));
+
+        Assert.Equal(3, _historial.Filas.Count);
+        Assert.All(_historial.Filas, f =>
+        {
+            Assert.Equal(CteHistorialTurno.Creado, f.Accion);
+            Assert.Equal(CteHistorialTurno.OrigenUsuario, f.Origen);
+            Assert.Equal(10, f.UsuarioId);
+            Assert.Equal("turno fijo semanal", f.Detalle);
+        });
+        Assert.All(_turnos.Turnos, t => Assert.Equal(10, t.CreadoPorUsuarioId));
+    }
+
+    [Fact]
+    public async Task Historial_el_worker_anota_las_fechas_que_suma_como_sistema()
+    {
+        await Servicio().CrearAsync(Dto());
+        foreach (var t in _turnos.Turnos) t.TenantId = Cuenta;
+        _series.Series[0].TenantId = Cuenta;
+        var antes = _historial.Filas.Count;
+
+        var procesador = new ProcesadorSeriesTurno(_series, new GeneradorSerieTurno(_turnos, _feriados), Registro(usuarioId: 0), _uow,
+            NullLogger<ProcesadorSeriesTurno>.Instance);
+        await procesador.ProcesarAsync(Ahora.UtcDateTime.AddDays(7), CancellationToken.None);
+
+        var nueva = Assert.Single(_historial.Filas.Skip(antes));
+        Assert.Equal(CteHistorialTurno.OrigenSistema, nueva.Origen);
+        Assert.Null(nueva.UsuarioId);
+        Assert.Equal(Cuenta, nueva.TenantId); // el worker no tiene cuenta en contexto: va explícita
+        Assert.Null(_turnos.Turnos[^1].CreadoPorUsuarioId);
+    }
+
+    [Fact]
+    public async Task Historial_terminar_anota_la_cancelacion_de_cada_fecha()
+    {
+        var r = await Servicio().CrearAsync(Dto());
+        var antes = _historial.Filas.Count;
+
+        await Servicio().TerminarDesdeAsync(r.Turnos[3].Id, new SerieTurnoTerminarDto { Motivo = "Alta" });
+
+        var filas = _historial.Filas.Skip(antes).ToList();
+        Assert.Equal(5, filas.Count);
+        Assert.All(filas, f =>
+        {
+            Assert.Equal(CteHistorialTurno.Cancelado, f.Accion);
+            Assert.Equal("Alta · se terminó el turno fijo", f.Detalle);
+        });
+    }
+
+    [Fact]
+    public async Task Historial_cambiar_el_horario_anota_cada_fecha_movida()
+    {
+        var r = await Servicio().CrearAsync(Dto(cantidad: 3));
+        var antes = _historial.Filas.Count;
+
+        await Servicio().EditarDesdeAsync(r.Turnos[1].Id, new SerieTurnoEditarDto { Inicio = new DateTimeOffset(2026, 12, 9, 18, 0, 0, Ar) });
+
+        var filas = _historial.Filas.Skip(antes).ToList();
+        Assert.Equal(2, filas.Count); // la 2da y la 3ra
+        Assert.All(filas, f => Assert.Equal(CteHistorialTurno.Movido, f.Accion));
+        Assert.Equal("miércoles 9/12: de 17:00 a 17:45 a 18:00 a 18:45 · turno fijo, este y los siguientes", filas[0].Detalle);
     }
 }

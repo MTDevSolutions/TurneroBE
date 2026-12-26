@@ -39,6 +39,7 @@ public class AislamientoTenantTests
     [InlineData(typeof(Tenant))]
     [InlineData(typeof(PagoSuscripcion))]
     [InlineData(typeof(Superadmin))]
+    [InlineData(typeof(Acceso))]
     [InlineData(typeof(Feriado))]
     public void Las_entidades_de_plataforma_no_se_filtran(Type tipo)
     {

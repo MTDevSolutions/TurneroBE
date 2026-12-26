@@ -63,13 +63,24 @@ Backend del SaaS multi-tenant de turnos para profesionales de la salud independi
 ## 4. Multi-tenant
 
 - Tenant = la cuenta del profesional. Entidades de plataforma (sin filtro): `Tenant`,
-  `PagoSuscripcion`, `Superadmin`.
+  `PagoSuscripcion`, `Superadmin`, `Acceso`.
+- **Personas y cuentas (TUR-2):** `Acceso` es la persona que entra (email único global, clave, nombre,
+  `DebeCambiarClave`, `Activo`); `Usuario` es esa persona en una cuenta (`AccesoId`, `Rol`, `Celular`, `Activo`,
+  `AceptadoEn`: null = invitación pendiente). Único `(AccesoId, TenantId)`. **Email, clave y nombre se leen del
+  Acceso** (`usuario.Acceso.Nombre`), nunca de Usuario. Login (`AutenticacionUsuario`): con una sola cuenta
+  habilitada (activa y aceptada) se entra directo; con varias responde `requiereElegirCuenta` + cuentas (las
+  suspendidas se ven pero no se eligen) y un token de elegir cuenta de 10 min. `POST /api/auth/cuenta` emite el de
+  una cuenta (también para cambiar de agenda), `GET /api/auth/cuentas`, `PUT /api/auth/clave`.
 - Entidades de dominio: implementan `ITenantEntity` → global query filter por `TenantId` y
   autocompletado en los inserts. Hoy: `Sucursal` (= consultorio), `Usuario`, `Configuracion`,
   `Paciente`, `Turno`, `MensajeWhatsapp`, `MensajeEntrante`, `PlantillaMensaje`, `NotaConsulta`,
-  `NotaConsultaVersion`.
-- JWT de la cuenta lleva `tenant_id` + `rol`; el del superadmin no lleva `tenant_id`
-  (`tipo_acceso=plataforma`). Policies `Tenant` y `Superadmin`.
+  `NotaConsultaVersion`, `HistorialTurno`.
+- JWT (`JwtTokenGenerator`, un método por tipo, nunca un tipo "por defecto"): el de cuenta lleva `tenant_id`
+  + `rol` + `acceso_id` (`tipo_acceso=tenant`; el NameIdentifier es el Usuario de esa cuenta); el de superadmin
+  no lleva `tenant_id` (`tipo_acceso=plataforma`); el de elegir cuenta solo `acceso_id` (`tipo_acceso=seleccion`).
+  Policies en `PoliticasAutorizacion`: `Tenant`, `Superadmin`, `Acceso` (tenant o seleccion: cuentas, clave,
+  logout) y una **policy por defecto que exige tenant o plataforma**: el token de elegir cuenta solo entra donde
+  se nombra `Acceso`. Tests en `Tests/Web/PoliticasAutorizacionTests.cs`.
 - `TenantSuspendidoMiddleware` → 403 `TENANT_SUSPENDIDO`.
 - **Contrato de plataforma** (lo usa la consola de superadmin común a todas las apps de MTDev; mantenerlo
   igual en CellFixBE y BaseTenant): `GET /api/plataforma/info` (producto, planes `CtePlanes`, días de gracia,
@@ -93,6 +104,13 @@ Backend del SaaS multi-tenant de turnos para profesionales de la salud independi
 - Dos turnos vivos (no cancelados) no se superponen: chequeo en `TurnoService` + exclusion
   constraint `EX_Turnos_SinSolapamiento` (btree_gist, rango `[Inicio, Fin)`), que el UnitOfWork
   traduce a 409. Mover un turno de horario (cambiar el inicio) lo vuelve a `pendiente`; estirarlo no.
+
+- **Historial del turno** (`HistorialTurno`, TUR-4): cada alta, movimiento, cambio de estado, edición (paciente,
+  consultorio, notas) o cancelación deja una fila con `Origen` (`usuario` | `paciente` | `sistema`, `CteHistorialTurno`),
+  `UsuarioId` si fue una persona y un `Detalle` legible. **Todo pasa por `RegistroHistorialTurno`** (TurnoService,
+  SerieTurnoService, ProcesadorSeriesTurno y RespuestaWhatsappService, gateway u oficial); si se suma otro lugar que
+  cambie turnos, tiene que anotar ahí. El TenantId va explícito (webhook y workers no tienen cuenta). Solo se agregan
+  filas. `Turno.CreadoPorUsuarioId` (null = sistema o turno anterior al historial). `GET /api/turnos/{id}/historial`.
 
 - **Turnos fijos** (`SerieTurno`, `SerieTurnoService`): mismo paciente, día y hora cada 1 o 2 semanas, sin fin,
   hasta una fecha o N sesiones (tope un año). Cada repetición es un `Turno` común con `SerieTurnoId` + `SerieIndice`
@@ -178,7 +196,8 @@ dotnet ef database update --project Infrastructure --startup-project Web
 
 Seed de Development: superadmin `admin@turnero.local` / `Admin1234!`; cuentas demo
 `psico@demo.local` (términos aceptados, con 8 pacientes y una semana de turnos de ejemplo) y
-`fono@demo.local` (pendientes, sin datos), password `Demo1234!`. Fuera de Development la API no arranca
+`fono@demo.local` (pendientes, sin datos) y `ambas@demo.local` (secretaria en las dos: prueba el selector de
+agenda; se suma sola también a bases ya sembradas), password `Demo1234!`. Fuera de Development la API no arranca
 con la clave JWT ni la password de superadmin de ejemplo.
 
 ## 7.1 Producción (Turnix)

@@ -1,5 +1,10 @@
 namespace Shared.DTOs.Auth;
 
+/// <summary>
+/// Respuesta del login y de elegir/cambiar de cuenta. Con <see cref="RequiereElegirCuenta"/> en true
+/// (la persona trabaja en varias cuentas) el token es de "elegir cuenta": solo sirve para
+/// <c>POST /api/auth/cuenta</c> y los demás datos de la cuenta (Rol, TenantId, términos) no aplican.
+/// </summary>
 public class UsuarioLoginResponseDto
 {
     public string Token { get; set; } = null!;
@@ -15,4 +20,16 @@ public class UsuarioLoginResponseDto
 
     /// <summary>Paleta del color principal de la cuenta, para pintar la app desde el login.</summary>
     public string ColorPrincipal { get; set; } = null!;
+
+    /// <summary>La persona trabaja en varias cuentas y tiene que elegir una (TUR-2).</summary>
+    public bool RequiereElegirCuenta { get; set; }
+
+    /// <summary>Las cuentas para elegir, cuando <see cref="RequiereElegirCuenta"/>. Null si no.</summary>
+    public List<CuentaDto>? Cuentas { get; set; }
+
+    /// <summary>En cuántas cuentas puede trabajar: con más de una, el front muestra el selector.</summary>
+    public int CantidadCuentas { get; set; }
+
+    /// <summary>Hay que pedirle una clave nueva antes de seguir (ej. después de una clave temporal).</summary>
+    public bool DebeCambiarClave { get; set; }
 }

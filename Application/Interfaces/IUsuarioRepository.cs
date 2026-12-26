@@ -1,14 +1,15 @@
-using Domain.Entities;
+using Application.UseCases.Auth;
 
 namespace Application.Interfaces;
 
 public interface IUsuarioRepository
 {
     /// <summary>
-    /// Busca un usuario por email para el login. SALTEA el global query filter
-    /// porque es una operación pre-auth (todavía no hay tenant en contexto).
+    /// Todas las cuentas de una persona, con el estado de la cuenta y su color. SALTEA el global query
+    /// filter: se usa en el login y al elegir o cambiar de cuenta, cuando todavía no hay (o hay otra) cuenta
+    /// en contexto. Incluye las inactivas y las invitaciones pendientes; quien llama decide.
     /// </summary>
-    Task<Usuario?> GetByEmailParaLoginAsync(string email, CancellationToken cancellationToken = default);
+    Task<List<CuentaDeAcceso>> CuentasDeAccesoAsync(int accesoId, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Existe, está activo y pertenece al tenant actual (filtro global aplicado).
