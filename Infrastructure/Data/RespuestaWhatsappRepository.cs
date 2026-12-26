@@ -26,9 +26,10 @@ public class RespuestaWhatsappRepository(TurneroContext context) : IRespuestaWha
             .OrderBy(t => t.Inicio)
             .FirstOrDefaultAsync(cancellationToken);
 
-    public async Task<List<string>> CelularesAdminsAsync(int tenantId, CancellationToken cancellationToken = default)
+    public async Task<List<string>> CelularesParaAvisosAsync(int tenantId, CancellationToken cancellationToken = default)
         => await context.Usuarios.IgnoreQueryFilters()
-            .Where(u => u.TenantId == tenantId && u.Activo && u.Rol == CteRoles.Admin && u.Celular != null)
+            .Where(u => u.TenantId == tenantId && u.Activo && u.AceptadoEn != null && u.Acceso.Activo
+                && u.RecibeAvisosWhatsapp && u.Celular != null)
             .Select(u => u.Celular!)
             .Distinct()
             .ToListAsync(cancellationToken);

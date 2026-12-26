@@ -75,6 +75,24 @@ public class WhatsappOficialService(
         await uow.GuardarAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Vuelve a pedir todas las plantillas para el número conectado (TUR-5: cuentas conectadas antes de que
+    /// existiera una plantilla nueva). Las que ya existen Meta las rechaza y no pasa nada. Devuelve cuántas se crearon.
+    /// </summary>
+    public async Task<int> CrearPlantillasAsync(CancellationToken cancellationToken = default)
+    {
+        SoloTitular("Solo el titular de la cuenta puede actualizar las plantillas de WhatsApp.");
+        var tenant = await TenantDelRequestAsync(cancellationToken);
+        if (tenant.WhatsappOficialPhoneNumberId is not string phoneNumberId)
+            throw AppException.Conflicto("La cuenta no tiene un WhatsApp oficial conectado.");
+
+        var creadas = 0;
+        foreach (var plantilla in CtePlantillasMeta.Todas)
+            if (await oficial.CrearPlantillaAsync(phoneNumberId, plantilla, cancellationToken))
+                creadas++;
+        return creadas;
+    }
+
     public bool FirmaValida(ReadOnlySpan<byte> cuerpo, string? firma)
     {
         var secreto = opciones.Value.WebhookSecret;

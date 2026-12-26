@@ -16,6 +16,9 @@ public interface IRespuestaWhatsappRepository
     /// trackeado y con paciente y consultorio; null si no tiene.</summary>
     Task<Turno?> ProximoTurnoVivoAsync(int tenantId, int pacienteId, DateTime ahoraUtc, CancellationToken cancellationToken = default);
 
-    /// <summary>Celulares personales cargados de los admins activos de la cuenta.</summary>
-    Task<List<string>> CelularesAdminsAsync(int tenantId, CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Celulares (sin repetir) de quienes reciben el aviso de cancelación (TUR-5): titular o secretaria, activos
+    /// en la cuenta, con la invitación aceptada, la persona activa, "recibe avisos" y celular cargado.
+    /// </summary>
+    Task<List<string>> CelularesParaAvisosAsync(int tenantId, CancellationToken cancellationToken = default);
 }

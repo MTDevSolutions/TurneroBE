@@ -175,7 +175,10 @@ Backend del SaaS multi-tenant de turnos para profesionales de la salud independi
 - **Entrada:** el webhook valida `X-Webhook-Secret`, deduplica por id del gateway
   (`UX_MensajesEntrantes_GatewayMensajeId`) y guarda todo en `MensajesEntrantes`. Se aplica al próximo
   turno vivo del paciente (por celular): Sí → confirmado; No → cancelado (`CanceladoPor = paciente`),
-  se libera el horario y se avisa a los celulares de los admins. Otro texto no se contesta (`InterpreteRespuesta`).
+  se libera el horario y se avisa (`aviso_profesional`, nombra a la profesional) a quienes tienen
+  `Usuario.RecibeAvisosWhatsapp` y celular: titular y secretarias activas y aceptadas (TUR-5; por defecto sí). El titular
+  con avisos necesita celular (`AvisosUsuario`). Cada uno edita su nombre, celular y avisos en `GET|PUT /api/perfil`.
+  Otro texto no se contesta (`InterpreteRespuesta`).
 - **Desconexión:** el gateway avisa los cambios de sesión del número en `POST /api/webhooks/whatsapp/sesion`
   (`AvisoSesionWhatsappService`): se guardan en `Tenant.WhatsappEstadoSesion/EstadoDesde/UltimoAvisoId` (un aviso
   con id menor se ignora; cambiar de teléfono los resetea). `GET /api/whatsapp/alerta` dice si mostrar el cartel
@@ -186,7 +189,9 @@ Backend del SaaS multi-tenant de turnos para profesionales de la salud independi
   `GET|DELETE /api/whatsapp/oficial`); Wabix Oficial avisa en `POST /api/webhooks/whatsapp-oficial` (firma
   `X-Signature` = HMAC-SHA256 del body): `account_connected` guarda el número y crea las plantillas, `message` entra al
   mismo Sí/No (`ProcesarOficialAsync`, dedup por wamid en `MensajeEntrante.MetaMensajeId`). Lo que inicia
-  conversación sale con plantilla de Meta (`CtePlantillasMeta`, texto fijo, botones con payload SI/NO): en modo
+  conversación sale con plantilla de Meta (`CtePlantillasMeta`, texto fijo, botones con payload SI/NO; las plantillas no
+  se editan: un cambio es una plantilla nueva, ej. `turnix_aviso_profesional_v2`, y las cuentas ya conectadas la piden con
+  `POST /api/whatsapp/oficial/plantillas`): en modo
   oficial los textos editables no aplican a esos mensajes. Las respuestas automáticas salen como texto (ventana de 24 h).
 - Webhook y workers corren sin tenant en el request: usan `IgnoreQueryFilters()` con `TenantId` explícito.
 - Teléfonos se guardan normalizados para Argentina con `TelefonoWhatsappHelper` (549 + área + número).

@@ -14,6 +14,9 @@ public interface IWhatsappOficialService
     /// <summary>Desconecta el número oficial: la cuenta vuelve al gateway (si tiene teléfono vinculado). Solo el titular.</summary>
     Task DesconectarAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Vuelve a pedir las plantillas de Meta del número conectado; devuelve cuántas se crearon (las existentes no cuentan).</summary>
+    Task<int> CrearPlantillasAsync(CancellationToken cancellationToken = default);
+
     /// <summary>True si X-Signature (sha256=HMAC del body con el secreto) coincide, en tiempo constante.</summary>
     bool FirmaValida(ReadOnlySpan<byte> cuerpo, string? firma);
 

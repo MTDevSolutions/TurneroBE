@@ -22,9 +22,10 @@ public class RespuestaWhatsappRepositoryFake : IRespuestaWhatsappRepository
             .OrderBy(t => t.Inicio)
             .FirstOrDefault());
 
-    public Task<List<string>> CelularesAdminsAsync(int tenantId, CancellationToken cancellationToken = default)
+    public Task<List<string>> CelularesParaAvisosAsync(int tenantId, CancellationToken cancellationToken = default)
         => Task.FromResult(Usuarios
-            .Where(u => u.TenantId == tenantId && u.Activo && u.Rol == CteRoles.Admin && u.Celular != null)
+            .Where(u => u.TenantId == tenantId && u.Activo && u.AceptadoEn != null && (u.Acceso?.Activo ?? true)
+                && u.RecibeAvisosWhatsapp && u.Celular != null)
             .Select(u => u.Celular!)
             .Distinct()
             .ToList());

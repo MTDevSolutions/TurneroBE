@@ -68,8 +68,9 @@ public static class CtePlantillasMensaje
         new(SerieTerminada, "Fin del turno fijo", "Le llega al paciente cuando das de baja su turno fijo.", DestinatarioPaciente,
             "Hola {paciente}, te avisamos que tu turno fijo con {profesional} se dio de baja a partir del {fecha}. Para coordinar otro, comunicate con el consultorio.",
             null),
-        new(AvisoProfesional, "Aviso a tu celular", "Te llega a vos cuando un paciente cancela por WhatsApp.", DestinatarioProfesional,
-            "{paciente} {apellido} canceló por WhatsApp su turno del {fecha} a las {hora}. El horario quedó libre en tu agenda.",
+        // Nombra a la profesional: a una secretaria le pueden llegar avisos de varias agendas (TUR-5).
+        new(AvisoProfesional, "Aviso de cancelación", "Le llega a la profesional y a las secretarias que reciben avisos cuando un paciente cancela por WhatsApp.", DestinatarioProfesional,
+            "Aviso de Turnix para {profesional}: {paciente} {apellido} canceló por WhatsApp su turno del {fecha} a las {hora}. El horario quedó libre en la agenda.",
             null),
     ];
 
